@@ -59,8 +59,6 @@ $env:GITHUB_USERNAME = "GyeongHoKim"
 & ([scriptblock]::Create((irm 'https://get.chezmoi.io/ps1'))) init --apply $env:GITHUB_USERNAME --override-data '{"dotfiles_profile":"server"}'
 ```
 
-> **Windows prerequisite:** Enable **Developer Mode** (`Settings > Privacy & Security > For Developers`) so symlinks work without admin (agent skills use symlinks).
-
 ---
 
 ## Recovering from a failed install
@@ -149,44 +147,6 @@ Versions for language runtimes are **“latest” / LTS** at install time (see `
 **macOS:** Homebrew formulae (git, mise, kubectl, terraform, fswatch, etc.), Homebrew Casks (VSCodium, Brave, Blender, OBS, VLC, Obsidian, GIMP, Insomnia, Meld, DB Browser for SQLite, WezTerm), Docker Desktop (DMG when not in CI), Rosetta 2 on Apple Silicon when applicable.
 
 **Windows:** winget installs Git, gh, Vim, Neovim, Visual Studio Code, Windows Terminal, WezTerm, PowerShell 7+, fzf, GlazeWM, Zebar, Docker Desktop, kubectl, Terraform, Pulumi, Helm, Task, Node LTS, GNU Make, ripgrep, glow, fd, zoxide, lazygit, Gpg4win, Brave, Obsidian, GIMP, VLC, OBS, Insomnia, mise, Bun (script), and Poetry when `py` is available. With the server profile, the GUI apps (VS Code, Windows Terminal, WezTerm, GlazeWM, Zebar, Docker Desktop, Gpg4win, Brave, Obsidian, GIMP, VLC, OBS, Insomnia) are skipped.
-
----
-
-## Agent skills
-
-This repo ships global agent skills under `dot_agents/skills/`, which Chezmoi deploys to `~/.agents/skills/`. That directory is the **canonical** global store used by the [skills](https://skills.sh/) CLI, but copying files there does **not** automatically make them available in every AI coding agent.
-
-| Agent type | Reads from | Action needed |
-|------------|------------|---------------|
-| Universal (e.g. Cline, Gemini CLI) | `~/.agents/skills/` | None — skills are picked up directly |
-| Non-universal (e.g. Claude Code, Cursor, Codex) | Agent-specific dir (e.g. `~/.claude/skills/`, `~/.cursor/skills/`) | Symlink from the canonical copy (see below) |
-
-### Link skills to your AI CLI
-
-1. Install the AI CLI tools you want (Claude Code, Cursor, Codex, OpenCode, etc.).
-2. Run the [skills CLI](https://skills.sh/docs/cli) to symlink the global skills from `~/.agents/skills/` into each agent's directory. Symlinks are the default install method.
-
-**All installed agents** (auto-detected):
-
-```bash
-npx skills add ~/.agents/skills -g -a '*' -y --all
-```
-
-**Specific agents** (repeat `-a` for each):
-
-```bash
-npx skills add ~/.agents/skills -g -a claude-code -a cursor -a codex -y --all
-```
-
-Common agent identifiers: `claude-code`, `cursor`, `codex`, `windsurf`, `github-copilot`, `opencode`. See `npx skills add --help` for the full list.
-
-Verify linked skills for an agent:
-
-```bash
-npx skills ls -g -a claude-code
-```
-
-Re-run the `skills add` command after adding new skills to this repo or when you install another AI CLI. On Windows, symlinks require **Developer Mode** (see the Windows prerequisite in [Quick install](#quick-install)).
 
 ---
 
