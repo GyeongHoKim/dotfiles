@@ -1,17 +1,11 @@
 return {
   "folke/snacks.nvim",
   opts = {
-    explorer = {
-      replace_netrw = true,
-    },
     picker = {
       sources = {
         explorer = {
-          layout = {
-            layout = {
-              width = 30,
-            },
-          },
+          -- the sidebar preset sets min_width = 40, which would override width
+          layout = { layout = { width = 30, min_width = 30 } },
         },
       },
     },
