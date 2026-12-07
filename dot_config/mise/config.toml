@@ -17,6 +17,9 @@ python = "latest"
 # Go - Latest stable version
 go = "latest"
 
+# gopls - installed as its own tool so it survives Go upgrades
+"go:golang.org/x/tools/gopls" = "latest"
+
 # Rust - Latest stable version
 rust = "latest"
 
