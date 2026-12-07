@@ -28,7 +28,6 @@ reload_gpg-agent.sh
   # Ignore Windows files on Linux/macOS (target names, as above)
   install_packages_windows.ps1
   install_ohmyposh.ps1
-  setup_nvim_windows.ps1
   reload_gpg-agent_windows.ps1
   Documents/PowerShell/
   AppData/
