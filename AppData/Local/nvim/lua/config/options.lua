@@ -18,3 +18,11 @@ if vim.fn.has("win32") == 1 then
 elseif vim.fn.executable("zsh") == 1 then
   vim.o.shell = "zsh"
 end
+
+-- Put mise shims first in PATH so mise-managed tools win (https://mise.jdx.dev/ide-integration.html)
+local is_win = vim.fn.has("win32") == 1
+local mise_data = vim.env.MISE_DATA_DIR
+  or (is_win and vim.env.LOCALAPPDATA .. "\\mise")
+  or (vim.env.XDG_DATA_HOME or vim.env.HOME .. "/.local/share") .. "/mise"
+local sep = is_win and "\\" or "/"
+vim.env.PATH = mise_data .. sep .. "shims" .. (is_win and ";" or ":") .. vim.env.PATH
