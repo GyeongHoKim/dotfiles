@@ -4,6 +4,8 @@
 # It is a run_onchange_ script, so chezmoi re-runs it whenever its rendered
 # content changes (e.g. a package is added or dotfiles_profile changes).
 # Already-installed packages are skipped, so re-running is cheap.
+# It also runs `mise install`, so a change to the mise config has to re-run it:
+# mise config hash: {{ include "dot_config/mise/config.toml" | sha256sum }}
 
 $ErrorActionPreference = "Stop"
 
