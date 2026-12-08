@@ -8,7 +8,7 @@ Supported platforms: **Fedora**, **Debian/Ubuntu**, **macOS**, and **Windows 11*
 
 ## Continuous integration
 
-[`.github/workflows/test-install.yml`](.github/workflows/test-install.yml) exercises **only the server profile** (`dotfiles_profile=server`), matching headless GitHub-hosted runners: **Fedora**, **Ubuntu**, and **Debian** via Docker, plus **macOS** on `macos-latest` and **Windows Server** on `windows-latest`. Each job runs `tests/verify_install.sh` (or `tests/verify_install.ps1` on Windows) with `DOTFILES_PROFILE=server`. Desktop/GUI installs are not tested in CI; GitHub-hosted x64 Windows runners are Windows Server, so the Windows 11 desktop packages are not covered.
+[`.github/workflows/test-install.yml`](.github/workflows/test-install.yml) exercises **only the server profile** (`dotfiles_profile=server`), matching headless GitHub-hosted runners: **Fedora**, **Ubuntu**, and **Debian** via Docker, plus **macOS** on `macos-latest` and **Windows Server** on `windows-latest`. Each job runs `tests/verify_install.sh` (or `tests/verify_install.ps1` on Windows) with `DOTFILES_PROFILE=server`, then applies a second time, and a third time after clearing chezmoi's script state, so that every script is also run on top of a finished installation. On Windows the first apply runs the scripts under Windows PowerShell 5.1, as on a new machine, and the later ones under PowerShell 7. On pull requests, `tests/check_orphans.sh` reports targets that left the source state without an entry in `.chezmoiremove`. Desktop/GUI installs are not tested in CI; GitHub-hosted x64 Windows runners are Windows Server, so the Windows 11 desktop packages are not covered.
 
 ## Quick install
 
@@ -18,6 +18,10 @@ Supported platforms: **Fedora**, **Debian/Ubuntu**, **macOS**, and **Windows 11*
 export GITHUB_USERNAME=GyeongHoKim
 sh -c "$(curl -fsLS get.chezmoi.io)" -- init --apply $GITHUB_USERNAME
 ```
+
+On **macOS**, install [Homebrew](https://brew.sh) first; the setup stops with an error without it.
+
+The first apply replaces existing files such as `~/.zshrc` and `~/.ssh/config`. Before it does, it copies every file it is about to replace to `~/.local/state/dotfiles/backup/<timestamp>/` (Windows: `%LOCALAPPDATA%\dotfiles\backup\<timestamp>\`). To review the changes before anything is written, run `chezmoi init $GITHUB_USERNAME` and `chezmoi diff` first, then `chezmoi apply`.
 
 **Headless / server (no GUI packages):** if you want to install **without** GUI-oriented applications—especially on **server machines**—use `dotfiles_profile=server`. Pass it on the first apply:
 
@@ -63,9 +67,24 @@ $env:GITHUB_USERNAME = "GyeongHoKim"
 
 ## Recovering from a failed install
 
-Bootstrap runs Ansible and several `run_once_*` scripts. If it fails partway through, **re-running the same install command is often not enough**: chezmoi may still use an old source checkout, or scripts may be treated as already finished. After a fix is released, start from a clean chezmoi state and re-run bootstrap from the beginning.
+`chezmoi apply` stops at the first script that fails. A script that failed is not recorded as finished, and every script can run more than once, so **running `chezmoi apply` again continues where it stopped**. If the failure needs a fix in this repo, fetch it first with `chezmoi update`.
 
-### Linux / macOS
+The Ansible playbook has two kinds of steps:
+
+- **Core steps** (system packages, zsh, mise and the language runtimes) stop the playbook when they fail, because the rest of the setup depends on them.
+- **Optional steps** (GUI apps, Docker, kubectl, Terraform, fonts and the like) are skipped when they fail. The playbook lists them at the end of its output and in `~/.local/state/dotfiles/bootstrap-failed`, and the next `chezmoi apply` runs the playbook again. When the same steps fail a second time it is not retried automatically; start it again with `chezmoi state delete-bucket --bucket=entryState` followed by `chezmoi apply`.
+
+On Windows the package script exits with an error while any package fails to install, so chezmoi runs it again on every apply until all of them succeed.
+
+### Restoring files replaced by the first apply
+
+The originals are in `~/.local/state/dotfiles/backup/<timestamp>/` (Windows: `%LOCALAPPDATA%\dotfiles\backup\<timestamp>\`), under the same relative paths. Copy a file back to restore it; the next `chezmoi apply` asks before it replaces a file that was changed after chezmoi wrote it.
+
+### Starting over
+
+Use this when chezmoi keeps using an old source checkout, or to run every script again from the beginning.
+
+#### Linux / macOS
 
 **Option A — full clean restart (recommended after a fix release)**
 
@@ -110,9 +129,9 @@ chezmoi apply
 
 **Linux only — package manager errors after a partial run**
 
-Ansible may leave half-configured APT or DNF repositories before it exits. If `apt update` or the playbook still fails with conflicting repo settings (for example duplicate `Signed-By` keyrings), fix or remove the broken entries under `/etc/apt/sources.list.d/` (or the equivalent DNF repo files), then run **Option A** or **Option B** again.
+The playbook removes the empty keyrings that an interrupted key download used to leave in `/usr/share/keyrings/`. If `apt update` or the playbook still fails with conflicting repo settings (for example duplicate `Signed-By` keyrings), fix or remove the broken entries under `/etc/apt/sources.list.d/` (or the equivalent DNF repo files), then run **Option A** or **Option B** again.
 
-### Windows 11
+#### Windows 11
 
 ```powershell
 $env:GITHUB_USERNAME = "GyeongHoKim"
@@ -130,7 +149,7 @@ If you prefer not to purge, run `chezmoi update --init --apply`, then `chezmoi s
 
 ## What gets installed
 
-Versions for language runtimes are **“latest” / LTS** at install time (see `dot_config/mise/config.toml`).
+Versions for language runtimes are **“latest” / LTS** at install time (see `dot_config/mise/config.toml`). Only the zsh plugins are pinned to a release. Reverting a commit of this repo therefore restores the configuration, not the versions of the tools that were installed.
 
 **Shell and terminal:** zsh, [Oh My Zsh](https://ohmyz.sh/) with zsh-autosuggestions and zsh-syntax-highlighting, [Starship](https://starship.rs) prompt (shared with PowerShell), tmux, JetBrains Mono Nerd Font and D2Coding (download). Terminals, tmux and Neovim share the [Kanagawa](https://github.com/rebelot/kanagawa.nvim) Wave palette.
 
@@ -152,9 +171,17 @@ Versions for language runtimes are **“latest” / LTS** at install time (see `
 
 ## How the setup runs
 
-**Linux / macOS** — roughly: install Ansible, run `ansible-playbook` on `dot_bootstrap/setup.yml` with `dotfiles_profile` from Chezmoi data, Oh My Zsh and other `run_once_*` hooks, then mise-related tooling.
+**Linux / macOS** — roughly: back up the files about to be replaced, write the dotfiles, install Ansible, run `ansible-playbook` on `dot_bootstrap/setup.yml` with `dotfiles_profile` from Chezmoi data, Oh My Zsh and other `run_once_*` hooks, then `mise install`, which runs again whenever `dot_config/mise/config.toml` changes.
 
-**Windows** — packages are driven by the rendered PowerShell script and the same `dotfiles_profile` value.
+**Windows** — back up the files about to be replaced, write the dotfiles, link the Neovim config, then install the fonts and the packages. Packages are driven by the rendered PowerShell script and the same `dotfiles_profile` value; the script also runs `mise install` and runs again whenever the mise config changes.
+
+### Changes outside the home directory
+
+chezmoi only writes inside the home directory, but the setup scripts also change the system. Removing the dotfiles does not undo these:
+
+- **Linux** — the login shell becomes zsh (`chsh -s /bin/bash` to go back), the user joins the `docker` group, and third-party package repositories are added under `/etc/apt/sources.list.d/` or `/etc/yum.repos.d/`. On Ubuntu 25.10 and newer the `sudo` alternative is switched from sudo-rs to `/usr/bin/sudo.ws`, because Ansible cannot use sudo-rs; `sudo update-alternatives --auto sudo` switches it back.
+- **macOS** — the login shell becomes zsh, and Rosetta 2 is installed on Apple Silicon.
+- **Windows** — when the script runs elevated, OpenSSH Server is installed and set to start automatically, inbound TCP port 22 is opened in the firewall, and PowerShell 7 becomes the default shell for SSH sessions. To undo: `Stop-Service sshd; Set-Service sshd -StartupType Disabled; Remove-NetFirewallRule -Name OpenSSH-Server-In-TCP`.
 
 ---
 
