@@ -65,7 +65,23 @@ case "${OS}" in
         exit 0
         ;;
 esac
-	echo "Getting ohmyz.sh"
-	sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended --keep-zshrc --skip-chsh
+
+if [ -d "${ZSH:-$HOME/.oh-my-zsh}" ]; then
+    # The installer refuses to run over an existing installation and exits 1,
+    # which would abort every re-run of this script.
+    echo "Oh My Zsh is already installed."
+    exit 0
+fi
+
+# Download first, run second. With `sh -c "$(curl ...)"` a failed download runs
+# an empty script, which succeeds, and chezmoi would record this script as done.
+installer="$(mktemp)"
+trap 'rm -f "$installer"' EXIT
+echo "Getting ohmyz.sh"
+if ! curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh -o "$installer"; then
+    echo "Error: could not download the Oh My Zsh installer. Run 'chezmoi apply' again to retry."
+    exit 1
+fi
+sh "$installer" --unattended --keep-zshrc --skip-chsh
 
 {{- end -}}

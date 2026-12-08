@@ -39,7 +39,9 @@ fi
 plugins=(git)
 # fzf: Ctrl-R history search, Ctrl-T file picker, Alt-C cd
 command -v fzf &> /dev/null && plugins+=(fzf)
-source $ZSH/oh-my-zsh.sh
+# Skipped while oh-my-zsh is missing, e.g. when its installation failed and has
+# not been retried yet
+[[ -r "$ZSH/oh-my-zsh.sh" ]] && source "$ZSH/oh-my-zsh.sh"
 
 # bat: "ansi" follows the terminal's own palette
 if command -v bat &> /dev/null; then

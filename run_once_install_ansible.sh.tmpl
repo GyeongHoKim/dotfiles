@@ -17,6 +17,11 @@ install_on_debian() {
 }
 
 install_on_mac() {
+    if ! command -v brew > /dev/null 2>&1; then
+        echo "Error: Homebrew is required on macOS. Install it from https://brew.sh," >&2
+        echo "open a new terminal and run 'chezmoi apply' again." >&2
+        exit 1
+    fi
     brew install ansible
 }
 
