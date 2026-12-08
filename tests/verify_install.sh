@@ -227,6 +227,9 @@ check_command "zsh" "Zsh shell"
 check_command "tmux" "Tmux"
 check_file "$HOME/.zshrc" "Zsh config"
 check_file "$HOME/.tmux.conf" "Tmux config"
+check_file "$HOME/.config/starship.toml" "Starship config"
+check_file "$HOME/.local/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh" "zsh-autosuggestions"
+check_file "$HOME/.local/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" "zsh-syntax-highlighting"
 
 echo ""
 echo "--- Editors ---"
@@ -258,6 +261,7 @@ check_mise_tool "node" "Node.js"
 check_mise_tool "python" "Python"
 check_mise_tool "go" "Go"
 check_mise_tool "rust" "Rust"
+check_mise_tool "starship" "Starship prompt"
 
 # ===== INFRASTRUCTURE (All platforms) =====
 echo ""

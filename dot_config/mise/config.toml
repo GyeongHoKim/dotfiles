@@ -23,6 +23,9 @@ go = "latest"
 # Rust - Latest stable version
 rust = "latest"
 
+# Starship - one prompt for zsh and PowerShell (see ~/.config/starship.toml)
+starship = "latest"
+
 # Optional: Default packages to install with each language
 # Create ~/.default-go-packages, ~/.default-npm-packages, etc. for auto-installation
 

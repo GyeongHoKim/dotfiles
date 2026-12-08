@@ -10,11 +10,6 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
   fi
 fi
 
-export ZSH="$HOME/.oh-my-zsh"
-ZSH_THEME="fino-time"
-plugins=(git z)
-source $ZSH/oh-my-zsh.sh
-
 export EDITOR=nvim
 
 export PATH=$PATH:$HOME/bin
@@ -22,19 +17,35 @@ export PATH=$PATH:$HOME/.cargo/bin
 export PATH="$HOME/.scripts/bin:$PATH"
 export PATH="$HOME/.local/bin:$PATH"
 
-# bat: "ansi" follows the terminal's own palette
-if command -v bat &> /dev/null; then
-  export BAT_THEME="ansi"
-  export MANPAGER="bat -plman"
-fi
-
 # Add mise bin to PATH if mise is installed
 if [ -d "$HOME/.mise/bin" ] && ! [[ "$PATH" =~ "$HOME/.mise/bin:" ]]; then
     PATH="$HOME/.mise/bin:$PATH"
 fi
 
+# mise is activated before oh-my-zsh so that mise-managed tools (starship)
+# are already on PATH when the prompt is chosen below.
+if command -v mise &> /dev/null; then
+  eval "$(mise activate zsh)"
+fi
 
-eval "$(mise activate zsh)"
+export ZSH="$HOME/.oh-my-zsh"
+# Starship draws the prompt (~/.config/starship.toml). The oh-my-zsh theme is
+# only a fallback for machines where starship is not installed yet.
+if command -v starship &> /dev/null; then
+  ZSH_THEME=""
+else
+  ZSH_THEME="fino-time"
+fi
+plugins=(git)
+# fzf: Ctrl-R history search, Ctrl-T file picker, Alt-C cd
+command -v fzf &> /dev/null && plugins+=(fzf)
+source $ZSH/oh-my-zsh.sh
+
+# bat: "ansi" follows the terminal's own palette
+if command -v bat &> /dev/null; then
+  export BAT_THEME="ansi"
+  export MANPAGER="bat -plman"
+fi
 
 alias task=go-task
 alias v=nvim
@@ -65,4 +76,26 @@ _refresh_gpg_tty() {
 }
 autoload -Uz add-zsh-hook && add-zsh-hook precmd _refresh_gpg_tty
 
-eval "$(zoxide init zsh)"
+# zsh plugins fetched by chezmoi (see .chezmoiexternal.toml.tmpl)
+ZSH_PLUGIN_DIR="$HOME/.local/share/zsh/plugins"
+
+# History-based suggestions while typing (accept with the right arrow key)
+if [[ -f "$ZSH_PLUGIN_DIR/zsh-autosuggestions/zsh-autosuggestions.zsh" ]]; then
+  source "$ZSH_PLUGIN_DIR/zsh-autosuggestions/zsh-autosuggestions.zsh"
+fi
+
+if command -v starship &> /dev/null; then
+  eval "$(starship init zsh)"
+fi
+
+if command -v zoxide &> /dev/null; then
+  eval "$(zoxide init zsh)"
+fi
+
+# Machine-specific settings that do not belong in the dotfiles repo
+[ -f ~/.zshrc.local ] && . ~/.zshrc.local
+
+# Command highlighting. Must be sourced last so it sees every widget.
+if [[ -f "$ZSH_PLUGIN_DIR/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh" ]]; then
+  source "$ZSH_PLUGIN_DIR/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh"
+fi

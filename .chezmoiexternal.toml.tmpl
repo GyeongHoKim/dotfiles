@@ -1,0 +1,16 @@
+{{- /* zsh plugins sourced from ~/.zshrc. Archives need no git on a fresh machine.
+       They are pinned to release tags, so every machine gets the same version and
+       an upstream change arrives only when the tag here is changed. */ -}}
+{{- if ne .chezmoi.os "windows" }}
+[".local/share/zsh/plugins/zsh-autosuggestions"]
+    type = "archive"
+    url = "https://github.com/zsh-users/zsh-autosuggestions/archive/refs/tags/v0.7.1.tar.gz"
+    exact = true
+    stripComponents = 1
+
+[".local/share/zsh/plugins/zsh-syntax-highlighting"]
+    type = "archive"
+    url = "https://github.com/zsh-users/zsh-syntax-highlighting/archive/refs/tags/0.8.0.tar.gz"
+    exact = true
+    stripComponents = 1
+{{- end }}

@@ -21,13 +21,13 @@ reload_gpg-agent.sh
 .bashrc
 .profile
 .tmux.conf
-# mise reads %USERPROFILE%\.config\mise on Windows too; skip the rest of .config
+# Skip .config except for the tools that read %USERPROFILE%\.config on Windows too
 .config/*
 !.config/mise
+!.config/starship.toml
   {{- else }}
   # Ignore Windows files on Linux/macOS (target names, as above)
   install_packages_windows.ps1
-  install_ohmyposh.ps1
   install_fonts.ps1
   reload_gpg-agent_windows.ps1
   Documents/PowerShell/

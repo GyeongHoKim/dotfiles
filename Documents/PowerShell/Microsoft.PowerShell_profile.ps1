@@ -25,9 +25,10 @@ if (Get-Command mise -ErrorAction SilentlyContinue) {
     mise activate pwsh | Out-String | Invoke-Expression
 }
 
-# Initialize Oh My Posh
-if (Get-Command oh-my-posh -ErrorAction SilentlyContinue) {
-    oh-my-posh init pwsh --config 'paradox' | Invoke-Expression
+# Initialize the Starship prompt (installed by mise).
+# Its config, ~/.config/starship.toml, is shared with zsh on Linux/macOS.
+if (Get-Command starship -ErrorAction SilentlyContinue) {
+    Invoke-Expression (&starship init powershell)
 }
 
 # Aliases (matching Linux/macOS setup)
