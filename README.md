@@ -132,11 +132,11 @@ If you prefer not to purge, run `chezmoi update --init --apply`, then `chezmoi s
 
 Versions for language runtimes are **“latest” / LTS** at install time (see `dot_config/mise/config.toml`).
 
-**Shell and terminal:** zsh, [Oh My Zsh](https://ohmyz.sh/), tmux, JetBrains Mono Nerd Font (download).
+**Shell and terminal:** zsh, [Oh My Zsh](https://ohmyz.sh/) with zsh-autosuggestions and zsh-syntax-highlighting, [Starship](https://starship.rs) prompt (shared with PowerShell), tmux, JetBrains Mono Nerd Font and D2Coding (download). Terminals, tmux and Neovim share the [Kanagawa](https://github.com/rebelot/kanagawa.nvim) Wave palette.
 
 **Editor:** Neovim (LazyVim-oriented layout from this repo).
 
-**Language runtimes ([mise](https://mise.jdx.dev)):** Node.js LTS, Python, Go, Rust (via `mise install` and related hooks).
+**Language runtimes and tools ([mise](https://mise.jdx.dev)):** Node.js LTS, Python, Go, Rust, Starship, [delta](https://github.com/dandavison/delta) (via `mise install` and related hooks).
 
 **CLI:** Git, GitHub CLI (`gh`), ripgrep, fzf, fd, lazygit, [glow](https://github.com/charmbracelet/glow) (terminal markdown reader), go-task, zoxide, build tooling (gcc, make, autoconf, etc.), Poetry (after Python), LuaRocks, Bun (install script).
 
@@ -144,9 +144,9 @@ Versions for language runtimes are **“latest” / LTS** at install time (see `
 
 **Linux (Fedora, Debian/Ubuntu):** Docker CE (+ compose/buildx plugins), GNOME Tweaks, inotify-tools, flatpak, podman-compose, Brave Browser, VSCodium (`codium`), Blender, WezTerm (Fedora COPR / Debian repo), Flatpak apps from Flathub (OBS, VLC, Tenacity, Obsidian, GIMP, Insomnia, Foliate, Meld, DB Browser for SQLite), Tailscale install script.
 
-**macOS:** Homebrew formulae (git, mise, kubectl, terraform, fswatch, etc.), Homebrew Casks (VSCodium, Brave, Blender, OBS, VLC, Obsidian, GIMP, Insomnia, Meld, DB Browser for SQLite, WezTerm), Docker Desktop (DMG when not in CI), Rosetta 2 on Apple Silicon when applicable.
+**macOS:** Homebrew formulae (git, mise, kubectl, terraform, fswatch, etc.), Homebrew Casks (VSCodium, Brave, Blender, OBS, VLC, Obsidian, GIMP, Insomnia, Meld, DB Browser for SQLite, WezTerm, Ghostty, D2Coding font), Docker Desktop (DMG when not in CI), Rosetta 2 on Apple Silicon when applicable.
 
-**Windows:** winget installs Git, gh, Vim, Neovim, Visual Studio Code, Windows Terminal, WezTerm, PowerShell 7+, fzf, GlazeWM, Zebar, Docker Desktop, kubectl, Terraform, Pulumi, Helm, Task, Node LTS, GNU Make, ripgrep, glow, fd, zoxide, lazygit, Gpg4win, Brave, Obsidian, GIMP, VLC, OBS, Insomnia, mise, Bun (script), and Poetry when `py` is available. With the server profile, the GUI apps (VS Code, Windows Terminal, WezTerm, GlazeWM, Zebar, Docker Desktop, Gpg4win, Brave, Obsidian, GIMP, VLC, OBS, Insomnia) are skipped.
+**Windows:** winget installs Git, gh, Vim, Neovim, Visual Studio Code, Windows Terminal, WezTerm, PowerShell 7+, fzf, GlazeWM, Zebar, Docker Desktop, kubectl, Terraform, Pulumi, Helm, Task, Node LTS, GNU Make, ripgrep, glow, fd, zoxide, lazygit, Gpg4win, Brave, Obsidian, GIMP, VLC, OBS, Insomnia, mise, Bun (script), and Poetry when `py` is available. JetBrains Mono Nerd Font and D2Coding are downloaded and installed per user. With the server profile, the GUI apps (VS Code, Windows Terminal, WezTerm, GlazeWM, Zebar, Docker Desktop, Gpg4win, Brave, Obsidian, GIMP, VLC, OBS, Insomnia) are skipped.
 
 ---
 
