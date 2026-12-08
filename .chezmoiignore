@@ -8,6 +8,7 @@ tests/
 {{- if eq .chezmoi.os "windows" }}
 # Ignore Linux/macOS files on Windows.
 # Patterns match target names, not source names: run_once_foo.sh.tmpl -> foo.sh
+backup_existing_files.sh
 install_ansible.sh
 install_mise_tools.sh
 install_ohmyzsh.sh
@@ -31,6 +32,7 @@ reload_gpg-agent.sh
 !.config/git
   {{- else }}
   # Ignore Windows files on Linux/macOS (target names, as above)
+  backup_existing_files.ps1
   install_packages_windows.ps1
   install_fonts.ps1
   link_nvim_config.ps1
