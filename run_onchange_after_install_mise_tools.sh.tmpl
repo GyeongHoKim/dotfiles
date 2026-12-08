@@ -1,0 +1,42 @@
+{{- if ne .chezmoi.os "windows" -}}
+#!/bin/bash
+
+# Install the tools listed in the mise config, and Poetry.
+# It runs after the config file is applied, and again whenever that file changes:
+# mise config hash: {{ include "dot_config/mise/config.toml" | sha256sum }}
+
+status=0
+
+if command -v mise &> /dev/null; then
+    if [ -f "$HOME/.config/mise/config.toml" ]; then
+        echo "Installing mise tools from config.toml..."
+        if ! mise install; then
+            echo "Error: 'mise install' failed. Run 'chezmoi apply' again to retry."
+            status=1
+        fi
+    else
+        echo "mise config.toml not found, skipping mise install"
+    fi
+else
+    echo "mise not found, skipping mise install"
+fi
+
+# Install poetry if python3 is available
+if command -v poetry &> /dev/null || [ -x "$HOME/.local/bin/poetry" ]; then
+    echo "Poetry is already installed."
+elif command -v python3 &> /dev/null; then
+    echo "Installing poetry..."
+    # Downloaded to a file first: `curl | python3 -` succeeds on a failed download.
+    installer="$(mktemp)"
+    trap 'rm -f "$installer"' EXIT
+    if ! curl -fsSL https://install.python-poetry.org -o "$installer" || ! python3 "$installer"; then
+        echo "Error: Poetry installation failed. Run 'chezmoi apply' again to retry."
+        status=1
+    fi
+else
+    echo "python3 not found, skipping poetry installation"
+fi
+
+# A non-zero status keeps chezmoi from recording this script as done.
+exit "$status"
+{{- end -}}
