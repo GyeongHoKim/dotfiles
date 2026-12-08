@@ -1,0 +1,14 @@
+# Shared git settings. Identity and signing stay in ~/.gitconfig, which git
+# reads after this file, so anything set there wins.
+
+# delta renders diffs with syntax highlighting (installed by mise). The plain
+# fallbacks keep git usable in shells where delta is not on PATH.
+[core]
+	pager = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
+[interactive]
+	diffFilter = "if command -v delta >/dev/null 2>&1; then delta --color-only; else cat; fi"
+[delta]
+	navigate = true
+	line-numbers = true
+	# "ansi" follows the terminal's own palette, like BAT_THEME does for bat
+	syntax-theme = ansi

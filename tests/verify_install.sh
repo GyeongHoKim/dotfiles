@@ -262,6 +262,7 @@ check_mise_tool "python" "Python"
 check_mise_tool "go" "Go"
 check_mise_tool "rust" "Rust"
 check_mise_tool "starship" "Starship prompt"
+check_mise_tool "delta" "delta"
 
 # ===== INFRASTRUCTURE (All platforms) =====
 echo ""
