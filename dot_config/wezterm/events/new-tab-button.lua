@@ -2,6 +2,7 @@ local wezterm = require('wezterm')
 local launch_menu = require('config.launch').launch_menu
 local domains = require('config.domains')
 local Cells = require('utils.cells')
+local palette = require('colors.palette')
 
 local nf = wezterm.nerdfonts
 local act = wezterm.action
@@ -12,11 +13,11 @@ local M = {}
 ---@type table<string, Cells.SegmentColors>
 -- stylua: ignore
 local colors = {
-   label_text   = { fg = '#CDD6F4' },
-   icon_default = { fg = '#89B4FA' },
-   icon_wsl     = { fg = '#FAB387' },
-   icon_ssh     = { fg = '#F38BA8' },
-   icon_unix    = { fg = '#CBA6F7' },
+   label_text   = { fg = palette.fujiWhite },
+   icon_default = { fg = palette.crystalBlue },
+   icon_wsl     = { fg = palette.surimiOrange },
+   icon_ssh     = { fg = palette.waveRed },
+   icon_unix    = { fg = palette.oniViolet },
 }
 
 local cells = Cells:new()
