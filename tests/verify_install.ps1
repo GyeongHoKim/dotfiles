@@ -128,7 +128,7 @@ if ($DotfilesProfile -ne "server") {
     Test-Command "gpg" "GnuPG (Gpg4win)"
 }
 Test-Path-Exists "$env:USERPROFILE\.config\nvim\init.lua" "Neovim config"
-# %LOCALAPPDATA%\nvim is a junction to ~/.config/nvim (run_once_after_link_nvim_config.ps1)
+# %LOCALAPPDATA%\nvim is a junction to ~/.config/nvim (run_once_link_nvim_config.ps1)
 Test-Path-Exists "$env:LOCALAPPDATA\nvim\init.lua" "Neovim config link"
 
 Write-Host ""
@@ -177,7 +177,7 @@ Write-Host "--- Prompt & Fonts ---"
 Test-MiseTool "starship" "Starship prompt"
 Test-Path-Exists "$env:USERPROFILE\.config\starship.toml" "Starship config"
 
-# run_once_install_fonts.ps1 installs the fonts per user.
+# run_once_after_install_fonts.ps1 installs the fonts per user.
 $fontRoots = @("$env:LOCALAPPDATA\Microsoft\Windows\Fonts", "$env:WINDIR\Fonts")
 foreach ($font in @(
     @{ Filter = "JetBrainsMonoNerdFont*"; Name = "JetBrains Mono Nerd Font" },

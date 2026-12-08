@@ -4,7 +4,10 @@
 # copy of the config in ~/.config/nvim for every platform. A directory junction
 # makes both paths the same directory. Unlike a symlink, a junction needs
 # neither elevation nor Developer Mode.
-# It runs once, after ~/.config/nvim has been written
+# It runs once. chezmoi applies targets in alphabetical order and ".config/nvim"
+# sorts before "link_nvim_config.ps1", so the config is in place by then. It is
+# deliberately not a run_after_ script: those wait for the package installation,
+# and a package that fails to install must not keep Neovim without its config.
 
 $ErrorActionPreference = "Stop"
 

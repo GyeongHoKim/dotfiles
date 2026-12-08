@@ -6,6 +6,9 @@
 # Already-installed packages are skipped, so re-running is cheap.
 # It also runs `mise install`, so a change to the mise config has to re-run it:
 # mise config hash: {{ include "dot_config/mise/config.toml" | sha256sum }}
+# It is a run_after_ script because it exits with an error while any package
+# fails to install, and chezmoi stops at the first failing script. Running last
+# keeps such a failure from holding back the steps that do not depend on it.
 
 $ErrorActionPreference = "Stop"
 
