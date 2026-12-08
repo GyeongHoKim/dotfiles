@@ -6,9 +6,9 @@ case "${OS}" in
     Linux*)
         echo "Installing essential build tools for Rust..."
         if command -v dnf &> /dev/null; then
-            sudo dnf install -y @development-tools
+            sudo dnf install -y @development-tools || exit 1
         elif command -v apt-get &> /dev/null; then
-            sudo apt-get update && sudo apt-get install -y build-essential
+            sudo apt-get update && sudo apt-get install -y build-essential || exit 1
         else
             echo "Error: No supported package manager found to install build tools. Please install them manually."
             exit 1
@@ -22,14 +22,32 @@ case "${OS}" in
         ;;
 esac
 
+# Each installer is downloaded to a file before it runs. Piping a failed
+# download into a shell runs nothing and still succeeds, and chezmoi would then
+# record this script as done and never retry it.
+workdir="$(mktemp -d)"
+trap 'rm -rf "$workdir"' EXIT
+
+fetch() {
+    if ! curl --proto '=https' --tlsv1.2 -fsSL "$1" -o "$2"; then
+        echo "Error: could not download $1. Run 'chezmoi apply' again to retry."
+        exit 1
+    fi
+}
+
 # Install rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+fetch https://sh.rustup.rs "$workdir/rustup-init.sh"
+sh "$workdir/rustup-init.sh" -y --default-toolchain stable || exit 1
 
 source $HOME/.cargo/env
 source ~/.profile
 
 # Install cargo binstall
-curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
-
+if command -v cargo-binstall &> /dev/null; then
+    echo "cargo-binstall is already installed."
+else
+    fetch https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh "$workdir/install-binstall.sh"
+    bash "$workdir/install-binstall.sh" || exit 1
+fi
 
 {{- end -}}

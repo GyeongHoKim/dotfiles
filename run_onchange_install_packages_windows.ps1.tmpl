@@ -233,16 +233,24 @@ if (Get-Command mo -ErrorAction SilentlyContinue) {
 # Install Poetry if Python is available
 Write-Host "`nChecking for Python and installing Poetry..." -ForegroundColor Cyan
 $pythonAvailable = Get-Command py -ErrorAction SilentlyContinue
+$poetryExe = Join-Path $env:APPDATA "Python\Scripts\poetry.exe"
 
-if ($pythonAvailable) {
+if ((Get-Command poetry -ErrorAction SilentlyContinue) -or (Test-Path $poetryExe)) {
+    Write-Host "  [OK] Poetry already installed" -ForegroundColor Green
+} elseif ($pythonAvailable) {
     try {
         $poetryInstaller = (Invoke-WebRequest -Uri https://install.python-poetry.org -UseBasicParsing).Content
         $poetryInstaller | py -
+        # py is a native command, so a failed installation does not throw
+        if ($LASTEXITCODE -ne 0) {
+            throw "the installer exited with code $LASTEXITCODE"
+        }
         Write-Host "  [OK] Poetry installed successfully" -ForegroundColor Green
     }
     catch {
         Write-Host "  [FAIL] Failed to install Poetry" -ForegroundColor Red
         Write-Host "    Error: $_" -ForegroundColor Red
+        $failedPackages += "Poetry"
     }
 } else {
     Write-Host "  ! Python not found, skipping Poetry installation" -ForegroundColor Yellow
