@@ -1,6 +1,7 @@
 local gpu_adapters = require('utils.gpu-adapter')
 local backdrops = require('utils.backdrops')
 local colors = require('colors.custom')
+local palette = require('colors.palette')
 
 return {
    max_fps = 120,
@@ -36,8 +37,8 @@ return {
    switch_to_last_active_tab_when_closing_tab = true,
 
    -- command palette
-   command_palette_fg_color = '#b4befe',
-   command_palette_bg_color = '#11111b',
+   command_palette_fg_color = palette.springViolet2,
+   command_palette_bg_color = palette.sumiInk0,
    command_palette_font_size = 12,
    command_palette_rows = 25,
 
@@ -51,7 +52,7 @@ return {
    adjust_window_size_when_changing_font_size = false,
    window_close_confirmation = 'NeverPrompt',
    window_frame = {
-      active_titlebar_bg = '#090909',
+      active_titlebar_bg = palette.sumiInk0,
       -- font = fonts.font,
       -- font_size = fonts.font_size,
    },
