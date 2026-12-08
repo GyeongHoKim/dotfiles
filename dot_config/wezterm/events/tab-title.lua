@@ -6,6 +6,7 @@ local wezterm = require('wezterm')
 local Cells = require('utils.cells')
 local OptsValidator = require('utils.opts-validator')
 local palette = require('colors.palette')
+local tab_bar_colors = require('colors.custom').tab_bar
 
 ---
 -- =======================================
@@ -42,8 +43,8 @@ local nf = wezterm.nerdfonts
 
 local M = {}
 
-local GLYPH_SCIRCLE_LEFT = nf.ple_left_half_circle_thick --[[  ]]
-local GLYPH_SCIRCLE_RIGHT = nf.ple_right_half_circle_thick --[[  ]]
+-- Marks the active tab: a thin bar on its left edge
+local GLYPH_ACTIVE_EDGE = '▎'
 local GLYPH_CIRCLE = nf.fa_circle --[[  ]]
 local GLYPH_ADMIN = nf.md_shield_half_full --[[ 󰞀 ]]
 local GLYPH_LINUX = nf.cod_terminal_linux --[[  ]]
@@ -83,29 +84,35 @@ local TITLE_INSET = {
 }
 
 local RENDER_VARIANTS = {
-   { 'scircle_left', 'title', 'padding', 'scircle_right' },
-   { 'scircle_left', 'title', 'unseen_output', 'padding', 'scircle_right' },
-   { 'scircle_left', 'admin', 'title', 'padding', 'scircle_right' },
-   { 'scircle_left', 'admin', 'title', 'unseen_output', 'padding', 'scircle_right' },
-   { 'scircle_left', 'wsl', 'title', 'padding', 'scircle_right' },
-   { 'scircle_left', 'wsl', 'title', 'unseen_output', 'padding', 'scircle_right' },
+   { 'edge_left', 'title', 'padding', 'edge_right' },
+   { 'edge_left', 'title', 'unseen_output', 'padding', 'edge_right' },
+   { 'edge_left', 'admin', 'title', 'padding', 'edge_right' },
+   { 'edge_left', 'admin', 'title', 'unseen_output', 'padding', 'edge_right' },
+   { 'edge_left', 'wsl', 'title', 'padding', 'edge_right' },
+   { 'edge_left', 'wsl', 'title', 'unseen_output', 'padding', 'edge_right' },
 }
 
+-- Tabs are square "bookmarks". The active tab takes the terminal's own
+-- background so it reads as part of the content below it, with a thin accent
+-- bar on its left edge. Inactive tabs have no fill and sink into the tab bar.
+local BG_ACTIVE = palette.sumiInk3
+local BG_HOVER = palette.sumiInk4
+local BG_INACTIVE = tab_bar_colors.background
 
 ---@type table<string, Cells.SegmentColors>
 -- stylua: ignore
 local colors = {
-   text_default          = { bg = palette.sumiInk5,    fg = palette.oldWhite },
-   text_hover            = { bg = palette.waveBlue2,   fg = palette.fujiWhite },
-   text_active           = { bg = palette.crystalBlue, fg = palette.sumiInk0 },
+   text_default          = { bg = BG_INACTIVE, fg = palette.fujiGray },
+   text_hover            = { bg = BG_HOVER,    fg = palette.oldWhite },
+   text_active           = { bg = BG_ACTIVE,   fg = palette.fujiWhite },
 
-   unseen_output_default = { bg = palette.sumiInk5,    fg = palette.surimiOrange },
-   unseen_output_hover   = { bg = palette.waveBlue2,   fg = palette.surimiOrange },
-   unseen_output_active  = { bg = palette.crystalBlue, fg = palette.sumiInk0 },
+   unseen_output_default = { bg = BG_INACTIVE, fg = palette.surimiOrange },
+   unseen_output_hover   = { bg = BG_HOVER,    fg = palette.surimiOrange },
+   unseen_output_active  = { bg = BG_ACTIVE,   fg = palette.surimiOrange },
 
-   scircle_default       = { bg = 'rgba(0, 0, 0, 0.4)', fg = palette.sumiInk5 },
-   scircle_hover         = { bg = 'rgba(0, 0, 0, 0.4)', fg = palette.waveBlue2 },
-   scircle_active        = { bg = 'rgba(0, 0, 0, 0.4)', fg = palette.crystalBlue },
+   edge_default          = { bg = BG_INACTIVE, fg = palette.fujiGray },
+   edge_hover            = { bg = BG_HOVER,    fg = palette.oldWhite },
+   edge_active           = { bg = BG_ACTIVE,   fg = palette.surimiOrange },
 }
 
 ---
@@ -236,13 +243,13 @@ end
 function Tab:create_cells()
    local attr = self.cells.attr
    self.cells
-      :add_segment('scircle_left', GLYPH_SCIRCLE_LEFT)
+      :add_segment('edge_left', ' ')
       :add_segment('admin', ' ' .. GLYPH_ADMIN)
       :add_segment('wsl', ' ' .. GLYPH_LINUX)
       :add_segment('title', ' ', nil, attr(attr.intensity('Bold')))
       :add_segment('unseen_output', ' ' .. GLYPH_CIRCLE)
       :add_segment('padding', ' ')
-      :add_segment('scircle_right', GLYPH_SCIRCLE_RIGHT)
+      :add_segment('edge_right', ' ')
 end
 
 ---@param title string
@@ -262,7 +269,9 @@ function Tab:update_cells(event_opts, is_active, hover)
       tab_state = 'hover'
    end
 
-   self.cells:update_segment_text('title', ' ' .. self.title)
+   self.cells
+      :update_segment_text('edge_left', is_active and GLYPH_ACTIVE_EDGE or ' ')
+      :update_segment_text('title', ' ' .. self.title)
 
    if event_opts.unseen_icon == 'numbered_box' and self.unseen_output then
       self.cells:update_segment_text(
@@ -278,13 +287,13 @@ function Tab:update_cells(event_opts, is_active, hover)
    end
 
    self.cells
-      :update_segment_colors('scircle_left', colors['scircle_' .. tab_state])
+      :update_segment_colors('edge_left', colors['edge_' .. tab_state])
       :update_segment_colors('admin', colors['text_' .. tab_state])
       :update_segment_colors('wsl', colors['text_' .. tab_state])
       :update_segment_colors('title', colors['text_' .. tab_state])
       :update_segment_colors('unseen_output', colors['unseen_output_' .. tab_state])
       :update_segment_colors('padding', colors['text_' .. tab_state])
-      :update_segment_colors('scircle_right', colors['scircle_' .. tab_state])
+      :update_segment_colors('edge_right', colors['edge_' .. tab_state])
 end
 
 ---@return FormatItem[] (ref: https://wezfurlong.org/wezterm/config/lua/wezterm/format.html)
@@ -356,9 +365,7 @@ M.setup = function(opts)
    wezterm.on('format-tab-title', function(tab, _tabs, _panes, _config, hover, max_width)
       if not tab_list[tab.tab_id] then
          tab_list[tab.tab_id] = Tab:new()
-         tab_list[tab.tab_id]:set_info(valid_opts, tab, max_width)
          tab_list[tab.tab_id]:create_cells()
-         return tab_list[tab.tab_id]:render()
       end
 
       tab_list[tab.tab_id]:set_info(valid_opts, tab, max_width)
