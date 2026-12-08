@@ -127,7 +127,9 @@ if ($DotfilesProfile -ne "server") {
     Write-Host "--- GnuPG ---"
     Test-Command "gpg" "GnuPG (Gpg4win)"
 }
-Test-Path-Exists "$env:LOCALAPPDATA\nvim" "Neovim config directory"
+Test-Path-Exists "$env:USERPROFILE\.config\nvim\init.lua" "Neovim config"
+# %LOCALAPPDATA%\nvim is a junction to ~/.config/nvim (run_once_after_link_nvim_config.ps1)
+Test-Path-Exists "$env:LOCALAPPDATA\nvim\init.lua" "Neovim config link"
 
 Write-Host ""
 Write-Host "--- CLI Development Tools ---"
