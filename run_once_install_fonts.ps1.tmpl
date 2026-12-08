@@ -1,0 +1,112 @@
+{{- if eq .chezmoi.os "windows" }}
+# Font Installation Script
+# Installs the fonts that the terminal configs in this repo expect:
+#   - JetBrainsMono Nerd Font: main font of WezTerm and Alacritty. The Starship
+#     prompt symbols also need a Nerd Font.
+#   - D2Coding: Hangul fallback, since JetBrainsMono has no Korean glyphs.
+# Fonts are installed per user, so no elevation is required.
+# It runs once during initial setup. When a font cannot be installed the script
+# exits with an error, so chezmoi runs it again on the next apply.
+
+$ErrorActionPreference = "Stop"
+$ProgressPreference = "SilentlyContinue"
+
+$fontDir = Join-Path $env:LOCALAPPDATA "Microsoft\Windows\Fonts"
+$fontRegistry = "HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts"
+
+$fonts = @(
+    @{
+        Name    = "JetBrainsMono Nerd Font"
+        Url     = "https://github.com/ryanoasis/nerd-fonts/releases/download/v3.1.1/JetBrainsMono.zip"
+        Include = "JetBrainsMonoNerdFont*.ttf"
+    },
+    @{
+        Name    = "D2Coding"
+        Url     = "https://github.com/naver/d2codingfont/releases/download/VER1.3.2/D2Coding-Ver1.3.2-20180524.zip"
+        Include = "D2Coding*.ttf"
+    }
+)
+
+# Fonts that could not be installed; they fail the script at the end
+$failedFonts = @()
+
+# A font counts as installed when its files are in the font directory and every
+# one of them is registered. A run that stopped half-way leaves files without a
+# registry entry, and those must not pass for a finished installation.
+function Test-FontInstalled {
+    param([hashtable]$Font)
+
+    $files = @(Get-ChildItem -Path $fontDir -Filter $Font.Include -File -ErrorAction SilentlyContinue)
+    if ($files.Count -eq 0) {
+        return $false
+    }
+
+    $registered = @((Get-ItemProperty -Path $fontRegistry -ErrorAction SilentlyContinue).PSObject.Properties |
+        Where-Object { $_.Value -is [string] } |
+        ForEach-Object { $_.Value })
+    foreach ($file in $files) {
+        if ($registered -notcontains $file.FullName) {
+            return $false
+        }
+    }
+    return $true
+}
+
+function Install-FontArchive {
+    param([hashtable]$Font)
+
+    if (Test-FontInstalled -Font $Font) {
+        Write-Host "  [OK] $($Font.Name) is already installed" -ForegroundColor Green
+        return
+    }
+
+    $workDir = Join-Path $env:TEMP ("dotfiles-font-" + [guid]::NewGuid().ToString("N"))
+    $archive = "$workDir.zip"
+    try {
+        Write-Host "  Downloading $($Font.Name)..." -ForegroundColor Cyan
+        Invoke-WebRequest -Uri $Font.Url -OutFile $archive -UseBasicParsing
+        Expand-Archive -Path $archive -DestinationPath $workDir -Force
+
+        $files = Get-ChildItem -Path $workDir -Filter $Font.Include -File -Recurse
+        if (-not $files) {
+            throw "the archive contains no files matching $($Font.Include)"
+        }
+
+        foreach ($file in $files) {
+            $destination = Join-Path $fontDir $file.Name
+            Copy-Item -Path $file.FullName -Destination $destination -Force
+            # Windows only lists per-user fonts that are registered under HKCU
+            New-ItemProperty -Path $fontRegistry -Name "$($file.BaseName) (TrueType)" `
+                -Value $destination -PropertyType String -Force | Out-Null
+        }
+        Write-Host "  [OK] $($Font.Name) installed ($($files.Count) files)" -ForegroundColor Green
+    }
+    catch {
+        # Carry on with the next font; the failure is reported at the end
+        Write-Host "  [FAIL] Failed to install $($Font.Name)" -ForegroundColor Red
+        Write-Host "    Error: $($_.Exception.Message)" -ForegroundColor Red
+        $script:failedFonts += $Font.Name
+    }
+    finally {
+        Remove-Item -Path $archive, $workDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+Write-Host "Starting font installation..." -ForegroundColor Green
+
+New-Item -ItemType Directory -Path $fontDir -Force | Out-Null
+if (-not (Test-Path $fontRegistry)) {
+    New-Item -Path $fontRegistry -Force | Out-Null
+}
+
+foreach ($font in $fonts) {
+    Install-FontArchive -Font $font
+}
+
+if ($failedFonts.Count -gt 0) {
+    Write-Host "Could not install: $($failedFonts -join ', '). Run 'chezmoi apply' again to retry." -ForegroundColor Red
+    exit 1
+}
+
+Write-Host "Font installation complete. Restart your terminal to pick up new fonts." -ForegroundColor Green
+{{- end }}

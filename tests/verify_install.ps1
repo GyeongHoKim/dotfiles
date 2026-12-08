@@ -173,16 +173,18 @@ Write-Host ""
 Write-Host "--- Prompt & Fonts ---"
 Test-Command "oh-my-posh" "Oh My Posh"
 
-# run_once_install_ohmyposh.ps1 installs Meslo via `oh-my-posh font install`,
-# per-user or system-wide depending on whether it runs elevated. Newer
-# oh-my-posh versions put the files in an "Oh My Posh" subfolder.
+# run_once_install_fonts.ps1 installs the fonts per user.
 $fontRoots = @("$env:LOCALAPPDATA\Microsoft\Windows\Fonts", "$env:WINDIR\Fonts")
-$mesloFonts = Get-ChildItem -Path $fontRoots -Filter "Meslo*" -Recurse -File -ErrorAction SilentlyContinue
-
-if ($mesloFonts) {
-    Write-Pass "Meslo Nerd Font"
-} else {
-    Write-Fail "Meslo Nerd Font"
+foreach ($font in @(
+    @{ Filter = "JetBrainsMonoNerdFont*"; Name = "JetBrains Mono Nerd Font" },
+    @{ Filter = "D2Coding*"; Name = "D2Coding font" }
+)) {
+    $fontFiles = Get-ChildItem -Path $fontRoots -Filter $font.Filter -Recurse -File -ErrorAction SilentlyContinue
+    if ($fontFiles) {
+        Write-Pass $font.Name
+    } else {
+        Write-Fail $font.Name
+    }
 }
 
 # ===== SUMMARY =====

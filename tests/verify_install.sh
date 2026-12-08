@@ -338,6 +338,17 @@ else
     ((FAILED++)) || true
 fi
 
+# macOS installs D2Coding through a Homebrew cask, which the server profile skips
+if [[ "$OS" == "Linux" ]]; then
+    if ls "$FONT_DIR"/D2Coding/D2Coding*.ttf &> /dev/null 2>&1; then
+        echo -e "${GREEN}[PASS]${NC} D2Coding font"
+        ((PASSED++)) || true
+    else
+        echo -e "${RED}[FAIL]${NC} D2Coding font ($FONT_DIR)"
+        ((FAILED++)) || true
+    fi
+fi
+
 # ===== SUMMARY =====
 echo ""
 echo "============================================"
