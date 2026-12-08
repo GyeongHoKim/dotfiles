@@ -31,26 +31,28 @@ local colorscheme = {
       '#7aa89f', -- cyan
       '#dcd7ba', -- white
    },
+   -- Fallbacks for cells that events/tab-title.lua does not color itself
+   -- (a tab's very first render, the new-tab button)
    tab_bar = {
       background = 'rgba(0, 0, 0, 0.4)',
       active_tab = {
-         bg_color = palette.sumiInk6,
-         fg_color = palette.fujiWhite,
-      },
-      inactive_tab = {
-         bg_color = palette.sumiInk4,
-         fg_color = palette.oldWhite,
-      },
-      inactive_tab_hover = {
-         bg_color = palette.sumiInk4,
-         fg_color = palette.fujiWhite,
-      },
-      new_tab = {
          bg_color = palette.sumiInk3,
          fg_color = palette.fujiWhite,
       },
+      inactive_tab = {
+         bg_color = 'rgba(0, 0, 0, 0.4)',
+         fg_color = palette.fujiGray,
+      },
+      inactive_tab_hover = {
+         bg_color = palette.sumiInk4,
+         fg_color = palette.oldWhite,
+      },
+      new_tab = {
+         bg_color = 'rgba(0, 0, 0, 0.4)',
+         fg_color = palette.fujiGray,
+      },
       new_tab_hover = {
-         bg_color = palette.sumiInk1,
+         bg_color = palette.sumiInk4,
          fg_color = palette.fujiWhite,
          italic = true,
       },
