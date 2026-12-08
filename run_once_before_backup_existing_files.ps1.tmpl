@@ -1,0 +1,59 @@
+{{- if eq .chezmoi.os "windows" }}
+# Back up the files that chezmoi is about to take over.
+# chezmoi replaces existing files without keeping the originals, and the first
+# apply replaces files such as the PowerShell profile and ~/.ssh/config. This is
+# a run_once_before_ script: it runs before the first apply changes anything and
+# is not repeated on later applies.
+# A backup that cannot be made is reported but does not stop the apply.
+
+$chezmoi = if ($env:CHEZMOI_EXECUTABLE) { $env:CHEZMOI_EXECUTABLE } else { "chezmoi" }
+$homeDir = (Resolve-Path -LiteralPath $env:USERPROFILE).Path
+$backupDir = Join-Path $env:LOCALAPPDATA ("dotfiles\backup\" + (Get-Date -Format "yyyyMMdd-HHmmss"))
+
+# Ask the same chezmoi, with the same source and config, which files it manages
+$chezmoiArgs = @("managed", "--include=files", "--exclude=externals", "--path-style=absolute")
+if ($env:CHEZMOI_SOURCE_DIR) { $chezmoiArgs += @("--source", $env:CHEZMOI_SOURCE_DIR) }
+if ($env:CHEZMOI_DEST_DIR) { $chezmoiArgs += @("--destination", $env:CHEZMOI_DEST_DIR) }
+if ($env:CHEZMOI_CONFIG_FILE -and (Test-Path -LiteralPath $env:CHEZMOI_CONFIG_FILE)) {
+    $chezmoiArgs += @("--config", $env:CHEZMOI_CONFIG_FILE)
+}
+
+$managed = & $chezmoi @chezmoiArgs
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Warning: could not list the files managed by chezmoi; no backup was made." -ForegroundColor Yellow
+    exit 0
+}
+
+$count = 0
+foreach ($file in $managed) {
+    if (-not $file -or -not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        continue
+    }
+
+    # Only files inside the home directory need a backup
+    $source = (Resolve-Path -LiteralPath $file).Path
+    if (-not $source.StartsWith($homeDir + "\", [System.StringComparison]::OrdinalIgnoreCase)) {
+        continue
+    }
+    # Hand-edited configuration is small; images and other large assets are not
+    # worth a copy.
+    if ((Get-Item -LiteralPath $source).Length -gt 1MB) {
+        continue
+    }
+
+    try {
+        $target = Join-Path $backupDir $source.Substring($homeDir.Length + 1)
+        New-Item -ItemType Directory -Path (Split-Path -Path $target -Parent) -Force -ErrorAction Stop | Out-Null
+        Copy-Item -LiteralPath $source -Destination $target -Force -ErrorAction Stop
+        $count++
+    }
+    catch {
+        Write-Host "Warning: could not back up $source" -ForegroundColor Yellow
+    }
+}
+
+if ($count -gt 0) {
+    Write-Host "Backed up $count existing file(s) to $backupDir" -ForegroundColor Green
+}
+exit 0
+{{- end }}

@@ -1,0 +1,49 @@
+{{- if ne .chezmoi.os "windows" -}}
+#!/bin/bash
+# Back up the files that chezmoi is about to take over.
+# chezmoi replaces existing files without keeping the originals, and the first
+# apply replaces files such as ~/.zshrc and ~/.ssh/config. This is a
+# run_once_before_ script: it runs before the first apply changes anything and
+# is not repeated on later applies.
+# A backup that cannot be made is reported but does not stop the apply.
+
+chezmoi_bin="${CHEZMOI_EXECUTABLE:-chezmoi}"
+home_dir="${CHEZMOI_HOME_DIR:-$HOME}"
+backup_dir="$home_dir/.local/state/dotfiles/backup/$(date +%Y%m%d-%H%M%S)"
+
+# Ask the same chezmoi, with the same source and config, which files it manages
+args=(managed --include=files --exclude=externals --path-style=absolute)
+[ -n "${CHEZMOI_SOURCE_DIR:-}" ] && args+=(--source "$CHEZMOI_SOURCE_DIR")
+[ -n "${CHEZMOI_DEST_DIR:-}" ] && args+=(--destination "$CHEZMOI_DEST_DIR")
+[ -f "${CHEZMOI_CONFIG_FILE:-}" ] && args+=(--config "$CHEZMOI_CONFIG_FILE")
+
+if ! managed="$("$chezmoi_bin" "${args[@]}")"; then
+    echo "Warning: could not list the files managed by chezmoi; no backup was made." >&2
+    exit 0
+fi
+
+count=0
+while IFS= read -r file; do
+    # Only files inside the home directory that exist already need a backup
+    case "$file" in
+        "$home_dir"/*) ;;
+        *) continue ;;
+    esac
+    [ -f "$file" ] || continue
+    # Hand-edited configuration is small; images and other large assets are not
+    # worth a copy.
+    [ "$(wc -c < "$file")" -le 1048576 ] || continue
+
+    target="$backup_dir/${file#"$home_dir"/}"
+    if mkdir -p "$(dirname "$target")" && cp -p "$file" "$target"; then
+        count=$((count + 1))
+    else
+        echo "Warning: could not back up $file" >&2
+    fi
+done <<< "$managed"
+
+if [ "$count" -gt 0 ]; then
+    echo "Backed up $count existing file(s) to $backup_dir"
+fi
+exit 0
+{{- end -}}
