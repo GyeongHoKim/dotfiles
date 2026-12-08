@@ -1,0 +1,7 @@
+# Targets that left the source state and are deliberately not in .chezmoiremove.
+# One pattern per line; a pattern also covers everything below it.
+# tests/check_orphans.sh reads this file.
+
+# %LOCALAPPDATA%\nvim is now a junction to ~/.config/nvim. link_nvim_config.ps1
+# moves the old directory aside, and .chezmoiremove would delete the junction.
+AppData/Local/nvim
