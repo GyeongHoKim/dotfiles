@@ -3,6 +3,12 @@
 
 # .bootstrap/setup.yml hash: {{ include "dot_bootstrap/setup.yml" | sha256sum }}
 
+# The playbook lists the optional steps that failed in the file below and removes
+# the file once they all succeed. Putting its hash here changes this script when
+# that list changes, so the next `chezmoi apply` runs the playbook again.
+{{- $failed := joinPath .chezmoi.homeDir ".local/state/dotfiles/bootstrap-failed" }}
+# Failed optional steps: {{ if stat $failed }}{{ include $failed | sha256sum }}{{ else }}none{{ end }}
+
 BECOME_FLAG=""
 if [ -t 0 ]; then
     BECOME_FLAG="--ask-become-pass"
