@@ -25,6 +25,7 @@ reload_gpg-agent.sh
 .config/*
 !.config/mise
 !.config/starship.toml
+!.config/git
   {{- else }}
   # Ignore Windows files on Linux/macOS (target names, as above)
   install_packages_windows.ps1

@@ -153,6 +153,7 @@ Test-MiseTool "node" "Node.js"
 Test-MiseTool "python" "Python"
 Test-MiseTool "go" "Go"
 Test-MiseTool "rust" "Rust"
+Test-MiseTool "delta" "delta"
 
 # ===== INFRASTRUCTURE =====
 Write-Host ""

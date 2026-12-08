@@ -26,6 +26,9 @@ rust = "latest"
 # Starship - one prompt for zsh and PowerShell (see ~/.config/starship.toml)
 starship = "latest"
 
+# delta - pager for git diffs (see ~/.config/git/config)
+delta = "latest"
+
 # Optional: Default packages to install with each language
 # Create ~/.default-go-packages, ~/.default-npm-packages, etc. for auto-installation
 
