@@ -171,7 +171,8 @@ if ($DotfilesProfile -ne "server") {
 # ===== PROMPT & FONTS =====
 Write-Host ""
 Write-Host "--- Prompt & Fonts ---"
-Test-Command "oh-my-posh" "Oh My Posh"
+Test-MiseTool "starship" "Starship prompt"
+Test-Path-Exists "$env:USERPROFILE\.config\starship.toml" "Starship config"
 
 # run_once_install_fonts.ps1 installs the fonts per user.
 $fontRoots = @("$env:LOCALAPPDATA\Microsoft\Windows\Fonts", "$env:WINDIR\Fonts")
