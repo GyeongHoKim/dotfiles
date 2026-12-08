@@ -1,0 +1,48 @@
+{{- if eq .chezmoi.os "windows" }}
+# Neovim Config Link Script
+# Neovim on Windows reads %LOCALAPPDATA%\nvim, while this repo keeps a single
+# copy of the config in ~/.config/nvim for every platform. A directory junction
+# makes both paths the same directory. Unlike a symlink, a junction needs
+# neither elevation nor Developer Mode.
+# It runs once, after ~/.config/nvim has been written
+
+$ErrorActionPreference = "Stop"
+
+$target = Join-Path $env:USERPROFILE ".config\nvim"
+$link = Join-Path $env:LOCALAPPDATA "nvim"
+
+if (-not (Test-Path $target)) {
+    Write-Host "Neovim config not found at $target, skipping link creation." -ForegroundColor Yellow
+    exit 0
+}
+
+$existing = Get-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue
+if ($existing) {
+    if ($existing.LinkType) {
+        Write-Host "[OK] $link is already a link." -ForegroundColor Green
+        exit 0
+    }
+
+    # A real directory from before the config moved to ~/.config/nvim.
+    # Keep its plugin lockfile, then move the directory aside instead of deleting it.
+    $oldLock = Join-Path $link "lazy-lock.json"
+    $newLock = Join-Path $target "lazy-lock.json"
+    if ((Test-Path $oldLock) -and -not (Test-Path $newLock)) {
+        Copy-Item -Path $oldLock -Destination $newLock
+    }
+
+    $backupName = "nvim.bak-" + (Get-Date -Format "yyyyMMddHHmmss")
+    try {
+        Rename-Item -LiteralPath $link -NewName $backupName
+    }
+    catch {
+        Write-Host "[FAIL] Could not move $link aside. Close Neovim and run 'chezmoi apply' again." -ForegroundColor Red
+        Write-Host "  Error: $($_.Exception.Message)" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "Moved the previous config to $(Join-Path $env:LOCALAPPDATA $backupName)" -ForegroundColor Yellow
+}
+
+New-Item -ItemType Junction -Path $link -Target $target | Out-Null
+Write-Host "[OK] Linked $link -> $target" -ForegroundColor Green
+{{- end }}

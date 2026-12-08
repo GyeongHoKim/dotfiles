@@ -21,15 +21,19 @@ reload_gpg-agent.sh
 .bashrc
 .profile
 .tmux.conf
-# Skip .config except for the tools that read %USERPROFILE%\.config on Windows too
+# Skip .config except for the tools that read %USERPROFILE%\.config on Windows
+# too. Neovim does not, so link_nvim_config.ps1 links %LOCALAPPDATA%\nvim to it.
 .config/*
 !.config/mise
+!.config/nvim
+!.config/wezterm
 !.config/starship.toml
 !.config/git
   {{- else }}
   # Ignore Windows files on Linux/macOS (target names, as above)
   install_packages_windows.ps1
   install_fonts.ps1
+  link_nvim_config.ps1
   reload_gpg-agent_windows.ps1
   Documents/PowerShell/
   AppData/
