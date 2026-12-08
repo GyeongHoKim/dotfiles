@@ -1,2 +1,4 @@
 export PATH="$HOME/.luarocks/bin:$PATH"
 
+# Rust toolchain installed by rustup (see run_once_rustup.sh)
+[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"

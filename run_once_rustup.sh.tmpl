@@ -36,8 +36,11 @@ fetch() {
 }
 
 # Install rust
+# --no-modify-path: rustup would otherwise append to ~/.profile, and chezmoi
+# then finds the file changed on the next apply. .profile, .bashrc and .zshrc
+# in this repo put cargo on PATH themselves.
 fetch https://sh.rustup.rs "$workdir/rustup-init.sh"
-sh "$workdir/rustup-init.sh" -y --default-toolchain stable || exit 1
+sh "$workdir/rustup-init.sh" -y --default-toolchain stable --no-modify-path || exit 1
 
 source $HOME/.cargo/env
 source ~/.profile
