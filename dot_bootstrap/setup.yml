@@ -13,39 +13,34 @@
     dotfiles_profile: desktop
     # pkgs.k8s.io v1.28 and older use GPG signature packet v3, rejected by Debian apt/sqv since 2026-02-01.
     kubectl_minor_version: "v1.36"
+    # Names of the optional steps that failed; reported at the end of the play.
+    bootstrap_failures: []
+    # Downloads the armored key at key_url and stores it dearmored at key_dest.
+    # It writes through a temporary file: `curl | gpg -o key_dest` leaves an empty
+    # key_dest behind when the download fails, and a `creates` guard then takes
+    # that empty file for a finished download on every later run.
+    fetch_apt_key: |
+      set -euo pipefail
+      tmp="$(mktemp)"
+      trap 'rm -f "$tmp"' EXIT
+      curl -fsSL "{{ key_url }}" | gpg --dearmor --yes -o "$tmp"
+      install -m 0644 "$tmp" "{{ key_dest }}"
 
+  # The tasks come in two parts. The core steps come first and stop the play when
+  # they fail, because everything after them depends on them. The optional steps
+  # follow, each in a block of its own: a failure there is recorded, the play
+  # carries on, and the failed steps are listed at the end.
   tasks:
     - name: Get my user
       ansible.builtin.set_fact:
         remote_regular_user: "{{ ansible_facts['env'].get('SUDO_USER', ansible_facts['user_id']) }}"
         remote_user_group: "{{ 'staff' if ansible_facts['system'] == 'Darwin' else ansible_facts['env'].get('SUDO_USER', ansible_facts['user_id']) }}"
 
-    - name: Add lazygit COPR repository (Fedora)
-      ansible.builtin.command:
-        cmd: dnf copr enable atim/lazygit -y
+    - name: Install DNF plugins core
+      ansible.builtin.dnf:
+        name: dnf-plugins-core
+        state: present
       when: ansible_facts["os_family"] == "RedHat"
-      changed_when: false
-
-    - name: Add Charm repository (Fedora)
-      ansible.builtin.copy:
-        dest: /etc/yum.repos.d/charm.repo
-        content: |
-          [charm]
-          name=Charm
-          baseurl=https://repo.charm.sh/yum/
-          enabled=1
-          gpgcheck=1
-          gpgkey=https://repo.charm.sh/yum/gpg.key
-        mode: "0644"
-      when: ansible_facts["os_family"] == "RedHat"
-
-    - name: Add WezTerm COPR repository (Fedora)
-      ansible.builtin.command:
-        cmd: dnf copr enable wezfurlong/wezterm-nightly -y
-      when:
-        - ansible_facts["os_family"] == "RedHat"
-        - dotfiles_profile != "server"
-      changed_when: false
 
     - name: Install core packages (Fedora)
       ansible.builtin.dnf:
@@ -70,8 +65,6 @@
           - fd-find
           - bat
           - gcc-c++
-          - glow
-          - lazygit
           - inotify-tools
           - toilet
           - unar
@@ -79,18 +72,6 @@
           - zoxide
         state: present
       when: ansible_facts["os_family"] == "RedHat"
-
-    - name: Install desktop-only packages (Fedora)
-      ansible.builtin.dnf:
-        name:
-          - gnome-tweaks
-          - wezterm
-          - blender
-          - flatpak
-        state: present
-      when:
-        - ansible_facts["os_family"] == "RedHat"
-        - dotfiles_profile != "server"
 
     - name: Install development groups (Fedora)
       ansible.builtin.dnf:
@@ -124,9 +105,12 @@
         state: present
       when: ansible_facts["os_family"] == "RedHat"
 
-    - name: Install gnupg for GPG key operations (Debian/Ubuntu)
+    - name: Install tools for fetching repository keys (Debian/Ubuntu)
       ansible.builtin.apt:
-        name: gnupg
+        name:
+          - ca-certificates
+          - curl
+          - gnupg
         state: present
         update_cache: yes
       when: ansible_facts["os_family"] == "Debian"
@@ -138,50 +122,24 @@
         mode: "0755"
       when: ansible_facts["os_family"] == "Debian"
 
-    - name: Add WezTerm GPG key (Debian/Ubuntu)
-      ansible.builtin.shell: |
-        curl -fsSL https://apt.fury.io/wez/gpg.key | gpg --yes --dearmor -o /usr/share/keyrings/wezterm-fury.gpg
-        chmod 644 /usr/share/keyrings/wezterm-fury.gpg
-      args:
-        creates: /usr/share/keyrings/wezterm-fury.gpg
-      when:
-        - ansible_facts["os_family"] == "Debian"
-        - dotfiles_profile != "server"
-
-    - name: Add WezTerm repository (Debian/Ubuntu)
-      ansible.builtin.shell: |
-        echo 'deb [signed-by=/usr/share/keyrings/wezterm-fury.gpg] https://apt.fury.io/wez/ * *' | tee /etc/apt/sources.list.d/wezterm.list
-      args:
-        creates: /etc/apt/sources.list.d/wezterm.list
-      when:
-        - ansible_facts["os_family"] == "Debian"
-        - dotfiles_profile != "server"
-
-    - name: Add Charm GPG key (Debian/Ubuntu)
-      ansible.builtin.shell: |
-        curl -fsSL https://repo.charm.sh/apt/gpg.key | gpg --yes --dearmor -o /usr/share/keyrings/charm-archive-keyring.gpg
-        chmod 644 /usr/share/keyrings/charm-archive-keyring.gpg
-      args:
-        creates: /usr/share/keyrings/charm-archive-keyring.gpg
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Add Charm repository (Debian/Ubuntu)
-      ansible.builtin.apt_repository:
-        repo: "deb [signed-by=/usr/share/keyrings/charm-archive-keyring.gpg] https://repo.charm.sh/apt/ * *"
-        state: present
-        filename: charm
-        update_cache: yes
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Add Task repository (Debian/Ubuntu)
-      ansible.builtin.get_url:
-        url: https://dl.cloudsmith.io/public/task/task/setup.deb.sh
-        dest: /tmp/setup-task-repo.sh
+    - name: Create keyrings directory (Debian/Ubuntu)
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
         mode: "0755"
       when: ansible_facts["os_family"] == "Debian"
 
-    - name: Install Task repository (Debian/Ubuntu)
-      ansible.builtin.shell: /tmp/setup-task-repo.sh
+    # Earlier versions of this playbook left a zero-byte keyring behind when a key
+    # download failed. The `creates` guards would skip such a file forever.
+    - name: Remove empty keyrings left by failed downloads (Debian/Ubuntu)
+      ansible.builtin.command:
+        cmd: find /usr/share/keyrings /etc/apt/keyrings -maxdepth 1 -name '*.gpg' -size 0 -delete
+      changed_when: false
+      when: ansible_facts["os_family"] == "Debian"
+
+    - name: Set architecture fact for Debian
+      ansible.builtin.set_fact:
+        debian_arch: "{{ 'amd64' if ansible_facts['architecture'] == 'x86_64' else 'arm64' if ansible_facts['architecture'] == 'aarch64' else ansible_facts['architecture'] }}"
       when: ansible_facts["os_family"] == "Debian"
 
     - name: Install packages (Debian/Ubuntu)
@@ -193,8 +151,6 @@
           - neovim
           - gh
           - gcc
-          - glow
-          - task
           - ripgrep
           - zsh
           - fzf
@@ -232,19 +188,6 @@
           - zoxide
         state: present
       when: ansible_facts["os_family"] == "Debian"
-
-    - name: Install desktop-only packages (Debian/Ubuntu)
-      ansible.builtin.apt:
-        update_cache: yes
-        name:
-          - gnome-tweaks
-          - blender
-          - flatpak
-          - wezterm
-        state: present
-      when:
-        - ansible_facts["os_family"] == "Debian"
-        - dotfiles_profile != "server"
 
     - name: Create fd symlink (Debian/Ubuntu)
       ansible.builtin.file:
@@ -308,141 +251,12 @@
               - gnupg
             state: present
 
-        - name: Tap official HashiCorp formulae (macOS)
-          community.general.homebrew_tap:
-            name: hashicorp/tap
-            state: present
-
-        - name: Install Terraform from official HashiCorp tap (macOS)
-          community.general.homebrew:
-            name: hashicorp/tap/terraform
-            state: present
-
-        - name: Install GUI applications via Homebrew Cask (macOS)
-          community.general.homebrew_cask:
-            name:
-              - blender
-              - vscodium
-              - brave-browser
-              - obs
-              - vlc
-              - obsidian
-              - gimp
-              - insomnia
-              - meld
-              - db-browser-for-sqlite
-              - wezterm
-              - ghostty
-              # Hangul fallback font for the terminals (JetBrainsMono has no Korean glyphs)
-              - font-d2coding
-            state: present
-          when: dotfiles_profile != "server"
-
-        # Docker Desktop Installation for macOS (following official guidelines)
-        - name: Set architecture-specific Docker Desktop URL (macOS)
-          ansible.builtin.set_fact:
-            docker_desktop_url: >-
-              {{ 'https://desktop.docker.com/mac/main/arm64/Docker.dmg'
-                 if ansible_facts["architecture"] == 'arm64'
-                 else 'https://desktop.docker.com/mac/main/amd64/Docker.dmg' }}
-          when:
-            - ansible_facts["system"] == "Darwin"
-            - lookup('env', 'GITHUB_ACTIONS') != 'true'
-            - dotfiles_profile != "server"
-
-        - name: Create temporary directory for Docker Desktop download (macOS)
-          ansible.builtin.file:
-            path: /tmp/docker_install
-            state: directory
-            mode: "0755"
-          when:
-            - ansible_facts["system"] == "Darwin"
-            - lookup('env', 'GITHUB_ACTIONS') != 'true'
-            - dotfiles_profile != "server"
-
-        - name: Download Docker Desktop DMG (macOS)
-          ansible.builtin.get_url:
-            url: "{{ docker_desktop_url }}"
-            dest: "/tmp/docker_install/Docker.dmg"
-            mode: "0644"
-          when:
-            - ansible_facts["system"] == "Darwin"
-            - lookup('env', 'GITHUB_ACTIONS') != 'true'
-            - dotfiles_profile != "server"
-
-        - name: Mount Docker Desktop DMG (macOS)
-          ansible.builtin.command: hdiutil attach "/tmp/docker_install/Docker.dmg"
-          register: docker_dmg_mount
-          changed_when: false
-          when:
-            - ansible_facts["system"] == "Darwin"
-            - lookup('env', 'GITHUB_ACTIONS') != 'true'
-            - dotfiles_profile != "server"
-
-        - name: Install Docker Desktop (macOS)
-          ansible.builtin.command: /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license
-          become: true
-          async: 7200 # Docker Desktop installation can take over an hour
-          poll: 30
-          when:
-            - ansible_facts["system"] == "Darwin"
-            - lookup('env', 'GITHUB_ACTIONS') != 'true'
-            - dotfiles_profile != "server"
-
-        - name: Install Rosetta 2 on Apple Silicon (macOS)
-          ansible.builtin.command: softwareupdate --install-rosetta --agree-to-license
-          become: true
-          changed_when: false
-          failed_when: false # Ignore if already installed or not Apple Silicon
-          when:
-            - ansible_facts["system"] == "Darwin"
-            - ansible_facts["architecture"] == 'arm64'
-            - lookup('env', 'GITHUB_ACTIONS') != 'true'
-
-        - name: Unmount Docker Desktop DMG (macOS)
-          ansible.builtin.command: hdiutil detach /Volumes/Docker
-          when:
-            - ansible_facts["system"] == "Darwin"
-            - lookup('env', 'GITHUB_ACTIONS') != 'true'
-            - dotfiles_profile != "server"
-            - docker_dmg_mount.rc is defined and docker_dmg_mount.rc == 0
-          failed_when: false
-
-        - name: Cleanup temporary Docker Desktop download directory (macOS)
-          ansible.builtin.file:
-            path: /tmp/docker_install
-            state: absent
-          when:
-            - ansible_facts["system"] == "Darwin"
-            - lookup('env', 'GITHUB_ACTIONS') != 'true'
-            - dotfiles_profile != "server"
-
-        - name: Check if Docker CLI is available (macOS)
-          ansible.builtin.command: docker --version
-          register: docker_version_check
-          changed_when: false
-          failed_when: false # CLI symlinks are created when Docker Desktop is launched for the first time
-          when:
-            - ansible_facts["system"] == "Darwin"
-            - lookup('env', 'GITHUB_ACTIONS') != 'true'
-            - dotfiles_profile != "server"
-
-        - name: Display Docker Desktop installation message (macOS)
-          ansible.builtin.debug:
-            msg:
-              - "Docker Desktop installed. CLI available: {{ docker_version_check.stdout | default('Not yet - launch Docker Desktop first') }}"
-              - "Please launch Docker Desktop app to create CLI symlinks and start the Docker daemon."
-          when:
-            - ansible_facts["system"] == "Darwin"
-            - lookup('env', 'GITHUB_ACTIONS') != 'true'
-            - dotfiles_profile != "server"
-
     - name: Change shell to zsh (Linux)
       ansible.builtin.user:
         name: "{{ remote_regular_user }}"
         shell: /usr/bin/zsh
       when: ansible_facts["system"] != "Darwin"
-    
+
     - name: "Debug: Zsh shell change attempted for Linux"
       ansible.builtin.debug:
         msg: "Attempted to change default shell to zsh for user {{ remote_regular_user }} on Linux."
@@ -467,10 +281,13 @@
       when: ansible_facts["os_family"] == "RedHat"
 
     - name: Import mise GPG key (Debian/Ubuntu)
-      ansible.builtin.shell: |
-        curl -fsSL https://mise.jdx.dev/gpg-key.pub | gpg --dearmor -o /usr/share/keyrings/mise-archive-keyring.gpg
+      ansible.builtin.shell: "{{ fetch_apt_key }}"
       args:
-        creates: /usr/share/keyrings/mise-archive-keyring.gpg
+        executable: /bin/bash
+        creates: "{{ key_dest }}"
+      vars:
+        key_url: https://mise.jdx.dev/gpg-key.pub
+        key_dest: /usr/share/keyrings/mise-archive-keyring.gpg
       when: ansible_facts["os_family"] == "Debian"
 
     - name: Add mise config manager (Debian/Ubuntu)
@@ -529,50 +346,6 @@
       tags:
         - lazyvim
 
-    - name: Check if Neovim config exists
-      ansible.builtin.stat:
-        path: "~{{ remote_regular_user }}/.config/nvim"
-      become: false
-      register: neovim_config_stat
-      tags:
-        - lazyvim
-
-    - name: Check if Neovim config is managed by chezmoi
-      ansible.builtin.stat:
-        path: "~{{ remote_regular_user }}/.config/nvim/init.lua"
-      become: false
-      register: neovim_chezmoi_managed
-      tags:
-        - lazyvim
-
-    - name: Backup existing Neovim config if it exists and not managed by chezmoi
-      ansible.builtin.command:
-        cmd: mv "~{{ remote_regular_user }}/.config/nvim" "~{{ remote_regular_user }}/.config/nvim.bak"
-      args:
-        creates: "~{{ remote_regular_user }}/.config/nvim.bak"
-      when: neovim_config_stat.stat.exists and not neovim_chezmoi_managed.stat.exists
-      become: false
-      tags:
-        - lazyvim
-
-    - name: Remove old Neovim local share directory (only if not managed by chezmoi)
-      ansible.builtin.file:
-        path: "~{{ remote_regular_user }}/.local/share/nvim"
-        state: absent
-      become: false
-      when: not neovim_chezmoi_managed.stat.exists
-      tags:
-        - lazyvim
-
-    - name: Remove old Neovim cache directory (only if not managed by chezmoi)
-      ansible.builtin.file:
-        path: "~{{ remote_regular_user }}/.cache/nvim"
-        state: absent
-      become: false
-      when: not neovim_chezmoi_managed.stat.exists
-      tags:
-        - lazyvim
-
     - name: Check if mise is available
       ansible.builtin.command: which mise
       register: mise_check
@@ -588,18 +361,6 @@
           eval "$(mise activate bash)"
           mise install node@lts
           mise global node@lts
-      args:
-        executable: /bin/bash
-      when: mise_check.rc == 0
-      become: false
-      tags:
-        - lazyvim
-
-    - name: Install tree-sitter-cli via npm
-      ansible.builtin.shell:
-        cmd: |
-          eval "$(mise activate bash)"
-          npm install -g tree-sitter-cli
       args:
         executable: /bin/bash
       when: mise_check.rc == 0
@@ -627,434 +388,759 @@
         mode: "0755"
         owner: "{{ remote_regular_user }}"
 
-    - name: Install DNF plugins core
-      ansible.builtin.dnf:
-        name: dnf-plugins-core
-        state: present
-      when: ansible_facts["os_family"] == "RedHat"
+    - name: tree-sitter-cli
+      block:
+        - name: Install tree-sitter-cli via npm
+          ansible.builtin.shell:
+            cmd: |
+              eval "$(mise activate bash)"
+              npm install -g tree-sitter-cli
+          args:
+            executable: /bin/bash
+          when: mise_check.rc == 0
+          become: false
+          tags:
+            - lazyvim
+      rescue: &record_failure
+        - name: Record the failed step and carry on
+          ansible.builtin.set_fact:
+            bootstrap_failures: "{{ bootstrap_failures + [ansible_failed_task.name] }}"
 
-    - name: Add Brave Browser Repo (Fedora)
-      ansible.builtin.yum_repository:
-        name: brave-browser
-        description: Brave Browser
-        baseurl: https://brave-browser-rpm-release.s3.brave.com/x86_64/
-        gpgkey: https://brave-browser-rpm-release.s3.brave.com/brave-core.asc
-        gpgcheck: true
-        enabled: true
-      when:
-        - ansible_facts["os_family"] == "RedHat"
-        - ansible_facts["architecture"] == "x86_64"
-        - dotfiles_profile != "server"
+    - name: glow
+      block:
+        - name: Add Charm repository (Fedora)
+          ansible.builtin.copy:
+            dest: /etc/yum.repos.d/charm.repo
+            content: |
+              [charm]
+              name=Charm
+              baseurl=https://repo.charm.sh/yum/
+              enabled=1
+              gpgcheck=1
+              gpgkey=https://repo.charm.sh/yum/gpg.key
+            mode: "0644"
+          when: ansible_facts["os_family"] == "RedHat"
 
-    - name: Import Brave Browser GPG Key (Fedora)
-      ansible.builtin.rpm_key:
-        key: https://brave-browser-rpm-release.s3.brave.com/brave-core.asc
-        state: present
-      when:
-        - ansible_facts["os_family"] == "RedHat"
-        - ansible_facts["architecture"] == "x86_64"
-        - dotfiles_profile != "server"
+        - name: Install glow (Fedora)
+          ansible.builtin.dnf:
+            name: glow
+            state: present
+          when: ansible_facts["os_family"] == "RedHat"
 
-    - name: Install Brave Browser (Fedora)
-      ansible.builtin.dnf:
-        name: brave-browser
-        state: present
-      when:
-        - ansible_facts["os_family"] == "RedHat"
-        - ansible_facts["architecture"] == "x86_64"
-        - dotfiles_profile != "server"
-      ignore_errors: yes
+        - name: Add Charm GPG key (Debian/Ubuntu)
+          ansible.builtin.shell: "{{ fetch_apt_key }}"
+          args:
+            executable: /bin/bash
+            creates: "{{ key_dest }}"
+          vars:
+            key_url: https://repo.charm.sh/apt/gpg.key
+            key_dest: /usr/share/keyrings/charm-archive-keyring.gpg
+          when: ansible_facts["os_family"] == "Debian"
 
-    - name: Import Brave Browser GPG Key (Debian/Ubuntu)
-      ansible.builtin.get_url:
-        url: https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
-        dest: /usr/share/keyrings/brave-browser-archive-keyring.gpg
-        mode: "0644"
-      when:
-        - ansible_facts["os_family"] == "Debian"
-        - dotfiles_profile != "server"
+        - name: Add Charm repository (Debian/Ubuntu)
+          ansible.builtin.apt_repository:
+            repo: "deb [signed-by=/usr/share/keyrings/charm-archive-keyring.gpg] https://repo.charm.sh/apt/ * *"
+            state: present
+            filename: charm
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
 
-    - name: Set architecture fact for Debian
-      ansible.builtin.set_fact:
-        debian_arch: "{{ 'amd64' if ansible_facts['architecture'] == 'x86_64' else 'arm64' if ansible_facts['architecture'] == 'aarch64' else ansible_facts['architecture'] }}"
-      when: ansible_facts["os_family"] == "Debian"
+        - name: Install glow (Debian/Ubuntu)
+          ansible.builtin.apt:
+            name: glow
+            state: present
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
+      rescue: *record_failure
 
-    - name: Add Brave Browser Repo (Debian/Ubuntu)
-      ansible.builtin.apt_repository:
-        repo: "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg arch={{ debian_arch }}] https://brave-browser-apt-release.s3.brave.com/ stable main"
-        state: present
-        update_cache: yes
-      when:
-        - ansible_facts["os_family"] == "Debian"
-        - dotfiles_profile != "server"
+    - name: Task (Debian/Ubuntu)
+      block:
+        - name: Add Task repository (Debian/Ubuntu)
+          ansible.builtin.get_url:
+            url: https://dl.cloudsmith.io/public/task/task/setup.deb.sh
+            dest: /tmp/setup-task-repo.sh
+            mode: "0755"
+          when: ansible_facts["os_family"] == "Debian"
 
-    - name: Install Brave Browser (Debian/Ubuntu)
-      ansible.builtin.apt:
-        name: brave-browser
-        state: present
-        update_cache: yes
-      when:
-        - ansible_facts["os_family"] == "Debian"
-        - dotfiles_profile != "server"
+        - name: Install Task repository (Debian/Ubuntu)
+          ansible.builtin.shell: /tmp/setup-task-repo.sh
+          args:
+            creates: /etc/apt/sources.list.d/task-task.list
+          when: ansible_facts["os_family"] == "Debian"
 
-    - name: Add VSCodium Repo (Fedora)
-      ansible.builtin.yum_repository:
-        name: vscodium
-        description: VSCodium Repo
-        baseurl: https://paulcarroty.gitlab.io/vscodium-deb-rpm-repo/rpms/
-        gpgkey: https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg
-        gpgcheck: true
-        repo_gpgcheck: true
-        enabled: true
-        metadata_expire: 3600
-      when:
-        - ansible_facts["os_family"] == "RedHat"
-        - dotfiles_profile != "server"
+        - name: Install Task (Debian/Ubuntu)
+          ansible.builtin.apt:
+            name: task
+            state: present
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
+      rescue: *record_failure
 
-    - name: Install VSCodium (Fedora)
-      ansible.builtin.dnf:
-        name: codium
-        state: present
-      when:
-        - ansible_facts["os_family"] == "RedHat"
-        - dotfiles_profile != "server"
+    - name: lazygit
+      block:
+        - name: Add lazygit COPR repository (Fedora)
+          ansible.builtin.command:
+            cmd: dnf copr enable atim/lazygit -y
+          when: ansible_facts["os_family"] == "RedHat"
+          changed_when: false
 
-    - name: Add VSCodium GPG key (Debian/Ubuntu)
-      ansible.builtin.shell: |
-        wget -qO - https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg | gpg --dearmor | dd of=/usr/share/keyrings/vscodium-archive-keyring.gpg
-      args:
-        creates: /usr/share/keyrings/vscodium-archive-keyring.gpg
-      when:
-        - ansible_facts["os_family"] == "Debian"
-        - dotfiles_profile != "server"
+        - name: Install lazygit (Fedora)
+          ansible.builtin.dnf:
+            name: lazygit
+            state: present
+          when: ansible_facts["os_family"] == "RedHat"
 
-    - name: Add VSCodium Repo (Debian/Ubuntu)
-      ansible.builtin.apt_repository:
-        repo: "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/vscodium-archive-keyring.gpg] https://download.vscodium.com/debs vscodium main"
-        state: present
-        filename: vscodium
-        update_cache: yes
-      when:
-        - ansible_facts["os_family"] == "Debian"
-        - dotfiles_profile != "server"
+        # The version comes from the "latest" redirect rather than api.github.com,
+        # which rate-limits unauthenticated clients.
+        - name: Install lazygit from the latest GitHub release (Debian/Ubuntu)
+          ansible.builtin.shell: |
+            set -euo pipefail
+            latest="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/jesseduffield/lazygit/releases/latest)"
+            version="${latest##*/v}"
+            workdir="$(mktemp -d)"
+            trap 'rm -rf "$workdir"' EXIT
+            curl -fsSL -o "$workdir/lazygit.tar.gz" "https://github.com/jesseduffield/lazygit/releases/download/v${version}/lazygit_${version}_Linux_{{ 'x86_64' if ansible_facts['architecture'] == 'x86_64' else 'arm64' }}.tar.gz"
+            tar -xf "$workdir/lazygit.tar.gz" -C "$workdir" lazygit
+            install "$workdir/lazygit" /usr/local/bin
+          args:
+            executable: /bin/bash
+            creates: /usr/local/bin/lazygit
+          when: ansible_facts["os_family"] == "Debian"
+      rescue: *record_failure
 
-    - name: Install VSCodium (Debian/Ubuntu)
-      ansible.builtin.apt:
-        name: codium
-        state: present
-        update_cache: yes
-      when:
-        - ansible_facts["os_family"] == "Debian"
-        - dotfiles_profile != "server"
+    - name: Desktop packages (Linux)
+      block:
+        - name: Install desktop-only packages (Fedora)
+          ansible.builtin.dnf:
+            name:
+              - gnome-tweaks
+              - blender
+              - flatpak
+            state: present
+          when:
+            - ansible_facts["os_family"] == "RedHat"
+            - dotfiles_profile != "server"
 
-    - name: Add Docker repo (Fedora)
-      ansible.builtin.yum_repository:
-        name: docker
-        description: Docker repo
-        baseurl: "https://download.docker.com/linux/fedora/{{ ansible_facts['distribution_major_version'] }}/{{ ansible_facts['architecture'] }}/stable"
-        gpgkey: "https://download.docker.com/linux/fedora/gpg"
-        gpgcheck: true
-        enabled: true
-      when: ansible_facts["os_family"] == "RedHat"
+        - name: Install desktop-only packages (Debian/Ubuntu)
+          ansible.builtin.apt:
+            update_cache: yes
+            name:
+              - gnome-tweaks
+              - blender
+              - flatpak
+            state: present
+          when:
+            - ansible_facts["os_family"] == "Debian"
+            - dotfiles_profile != "server"
+      rescue: *record_failure
 
-    - name: Install Docker (Fedora)
-      ansible.builtin.dnf:
-        name:
-          - docker-ce
-          - docker-ce-cli
-          - containerd.io
-          - docker-buildx-plugin
-          - docker-compose-plugin
-        state: present
-      when: ansible_facts["os_family"] == "RedHat"
+    - name: WezTerm (Linux)
+      block:
+        - name: Add WezTerm COPR repository (Fedora)
+          ansible.builtin.command:
+            cmd: dnf copr enable wezfurlong/wezterm-nightly -y
+          when:
+            - ansible_facts["os_family"] == "RedHat"
+            - dotfiles_profile != "server"
+          changed_when: false
 
-    - name: Install prerequisites for Docker (Debian/Ubuntu)
-      ansible.builtin.apt:
-        name:
-          - ca-certificates
-          - curl
-          - gnupg
-        state: present
-        update_cache: yes
-      when: ansible_facts["os_family"] == "Debian"
+        - name: Install WezTerm (Fedora)
+          ansible.builtin.dnf:
+            name: wezterm
+            state: present
+          when:
+            - ansible_facts["os_family"] == "RedHat"
+            - dotfiles_profile != "server"
 
-    - name: Add Docker GPG key (Debian/Ubuntu)
-      ansible.builtin.shell: |
-        curl -fsSL https://download.docker.com/linux/{{ ansible_facts["distribution"] | lower }}/gpg | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
-      args:
-        creates: /usr/share/keyrings/docker-archive-keyring.gpg
-      when: ansible_facts["os_family"] == "Debian"
+        - name: Add WezTerm GPG key (Debian/Ubuntu)
+          ansible.builtin.shell: "{{ fetch_apt_key }}"
+          args:
+            executable: /bin/bash
+            creates: "{{ key_dest }}"
+          vars:
+            key_url: https://apt.fury.io/wez/gpg.key
+            key_dest: /usr/share/keyrings/wezterm-fury.gpg
+          when:
+            - ansible_facts["os_family"] == "Debian"
+            - dotfiles_profile != "server"
 
-    - name: Add Docker repo (Debian/Ubuntu)
-      ansible.builtin.apt_repository:
-        repo: "deb [signed-by=/usr/share/keyrings/docker-archive-keyring.gpg arch={{ debian_arch }}] https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }} {{ ansible_facts['distribution_release'] }} stable"
-        state: present
-        update_cache: yes
-      when: ansible_facts["os_family"] == "Debian"
+        - name: Add WezTerm repository (Debian/Ubuntu)
+          ansible.builtin.shell: |
+            echo 'deb [signed-by=/usr/share/keyrings/wezterm-fury.gpg] https://apt.fury.io/wez/ * *' | tee /etc/apt/sources.list.d/wezterm.list
+          args:
+            creates: /etc/apt/sources.list.d/wezterm.list
+          when:
+            - ansible_facts["os_family"] == "Debian"
+            - dotfiles_profile != "server"
 
-    - name: Install Docker (Debian/Ubuntu)
-      ansible.builtin.apt:
-        name:
-          - docker-ce
-          - docker-ce-cli
-          - containerd.io
-          - docker-buildx-plugin
-          - docker-compose-plugin
-        state: present
-        update_cache: yes
-      when: ansible_facts["os_family"] == "Debian"
+        - name: Install WezTerm (Debian/Ubuntu)
+          ansible.builtin.apt:
+            name: wezterm
+            state: present
+            update_cache: yes
+          when:
+            - ansible_facts["os_family"] == "Debian"
+            - dotfiles_profile != "server"
+      rescue: *record_failure
 
-    - name: Add Docker group (Linux)
-      ansible.builtin.group:
-        name: docker
-        state: present
-      when: ansible_facts["system"] != "Darwin"
-
-    - name: Add user to docker group (Linux)
-      ansible.builtin.user:
-        name: "{{ remote_regular_user }}"
-        groups: docker
-        append: true
-      when: ansible_facts["system"] != "Darwin"
-
-    - name: Get latest lazygit version (Debian/Ubuntu)
-      ansible.builtin.shell: |
-        curl -s "https://api.github.com/repos/jesseduffield/lazygit/releases/latest" | grep -o '"tag_name": "v[^"]*"' | sed 's/.*"tag_name": "v\([^"]*\)".*/\1/'
-      register: lazygit_version
-      when: ansible_facts["os_family"] == "Debian"
-      changed_when: false
-
-    - name: Download and install lazygit (Debian/Ubuntu)
-      ansible.builtin.shell: |
-        cd /tmp
-        curl -Lo lazygit.tar.gz "https://github.com/jesseduffield/lazygit/releases/latest/download/lazygit_{{ lazygit_version.stdout }}_Linux_{{ 'x86_64' if ansible_facts['architecture'] == 'x86_64' else 'arm64' }}.tar.gz"
-        tar xf lazygit.tar.gz lazygit
-        install lazygit /usr/local/bin
-        rm lazygit lazygit.tar.gz
-      when: ansible_facts["os_family"] == "Debian" and lazygit_version.stdout is defined
-      args:
-        creates: /usr/local/bin/lazygit
-
-    - name: Add kubectl repo (Fedora)
-      ansible.builtin.yum_repository:
-        name: Kubernetes
-        description: Kubernetes repo
-        baseurl: "https://pkgs.k8s.io/core:/stable:/{{ kubectl_minor_version }}/rpm/"
-        gpgkey: "https://pkgs.k8s.io/core:/stable:/{{ kubectl_minor_version }}/rpm/repodata/repomd.xml.key"
-        gpgcheck: true
-        enabled: true
-      when: ansible_facts["os_family"] == "RedHat"
-
-    - name: Install kubectl (Fedora)
-      ansible.builtin.dnf:
-        name: kubectl
-        state: present
-      when: ansible_facts["os_family"] == "RedHat"
-
-    - name: Create keyrings directory (Debian/Ubuntu)
-      ansible.builtin.file:
-        path: /etc/apt/keyrings
-        state: directory
-        mode: "0755"
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Find legacy kubectl apt sources (Debian/Ubuntu)
-      ansible.builtin.find:
-        paths: /etc/apt/sources.list.d
-        patterns:
-          - "*kubernetes*"
-          - "*pkgs_k8s*"
-      register: legacy_kubectl_apt_sources
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Remove legacy kubectl apt sources (Debian/Ubuntu)
-      ansible.builtin.file:
-        path: "{{ item.path }}"
-        state: absent
-      loop: "{{ legacy_kubectl_apt_sources.files }}"
-      when:
-        - ansible_facts["os_family"] == "Debian"
-        - legacy_kubectl_apt_sources.matched | default(0) > 0
-
-    - name: Add kubectl GPG key (Debian/Ubuntu)
-      ansible.builtin.shell: |
-        curl -fsSL "https://pkgs.k8s.io/core:/stable:/{{ kubectl_minor_version }}/deb/Release.key" | gpg --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
-        chmod 644 /etc/apt/keyrings/kubernetes-apt-keyring.gpg
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Add kubectl repo (Debian/Ubuntu)
-      ansible.builtin.apt_repository:
-        repo: "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/{{ kubectl_minor_version }}/deb/ /"
-        state: present
-        filename: kubernetes
-        update_cache: yes
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Install kubectl (Debian/Ubuntu)
-      ansible.builtin.apt:
-        name: kubectl
-        state: present
-        update_cache: yes
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Add Helm GPG key (Debian/Ubuntu)
-      ansible.builtin.shell: |
-        curl -fsSL https://packages.buildkite.com/helm-linux/helm-debian/gpgkey | gpg --dearmor -o /usr/share/keyrings/helm.gpg
-      args:
-        creates: /usr/share/keyrings/helm.gpg
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Add Helm repo (Debian/Ubuntu)
-      ansible.builtin.apt_repository:
-        repo: "deb [signed-by=/usr/share/keyrings/helm.gpg] https://packages.buildkite.com/helm-linux/helm-debian/any/ any main"
-        state: present
-        filename: helm-stable-debian
-        update_cache: yes
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Install Helm (Debian/Ubuntu)
-      ansible.builtin.apt:
-        name: helm
-        state: present
-        update_cache: yes
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Add Hashicorp Repo (Fedora)
-      ansible.builtin.yum_repository:
-        name: hashicorp
-        description: Hashicorp repo
-        baseurl: https://rpm.releases.hashicorp.com/fedora/$releasever/$basearch/stable
-        gpgkey: https://rpm.releases.hashicorp.com/gpg
-        gpgcheck: true
-        enabled: true
-      when: ansible_facts["os_family"] == "RedHat"
-
-    - name: Install Terraform (Fedora)
-      ansible.builtin.dnf:
-        name: terraform
-        state: present
-      when: ansible_facts["os_family"] == "RedHat"
-
-    - name: Add Hashicorp GPG key (Debian/Ubuntu)
-      ansible.builtin.shell: |
-        curl -fsSL https://apt.releases.hashicorp.com/gpg | gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
-      args:
-        creates: /usr/share/keyrings/hashicorp-archive-keyring.gpg
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Add Hashicorp Repo (Debian/Ubuntu)
-      ansible.builtin.apt_repository:
-        repo: "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com {{ ansible_facts['distribution_release'] }} main"
-        state: present
-        update_cache: yes
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Install Terraform (Debian/Ubuntu)
-      ansible.builtin.apt:
-        name: terraform
-        state: present
-        update_cache: yes
-      when: ansible_facts["os_family"] == "Debian"
-
-    - name: Add Flathub repository (Linux)
-      community.general.flatpak_remote:
-        name: flathub
-        flatpakrepo_url: https://dl.flathub.org/repo/flathub.flatpakrepo
-        state: present
-      when:
-        - ansible_facts["system"] != "Darwin"
-        - dotfiles_profile != "server"
-      ignore_errors: yes
-
-    - name: Install Flatpak packages (Linux)
-      community.general.flatpak:
-        name:
-          - com.obsproject.Studio
-          - org.videolan.VLC
-          - org.tenacityaudio.Tenacity
-          - md.obsidian.Obsidian
-          - org.gimp.GIMP
-          - rest.insomnia.Insomnia
-          - com.github.johnfactotum.Foliate
-          - org.gnome.meld
-          - org.sqlitebrowser.sqlitebrowser
-        state: present
-      when:
-        - ansible_facts["system"] != "Darwin"
-        - dotfiles_profile != "server"
-      ignore_errors: yes
-
-    - name: Ensure fonts directory (Linux)
-      ansible.builtin.file:
-        path: "~{{ remote_regular_user }}/.fonts"
-        state: directory
-        mode: "0755"
-        owner: "{{ remote_regular_user }}"
-      when: ansible_facts["system"] != "Darwin"
-
-    - name: Ensure fonts directory (macOS)
-      ansible.builtin.file:
-        path: "~{{ remote_regular_user }}/Library/Fonts"
-        state: directory
-        mode: "0755"
-        owner: "{{ remote_regular_user }}"
+    - name: GUI applications (macOS)
       when: ansible_facts["system"] == "Darwin"
+      become: false
+      block:
+        - name: Install GUI applications via Homebrew Cask (macOS)
+          community.general.homebrew_cask:
+            name:
+              - blender
+              - vscodium
+              - brave-browser
+              - obs
+              - vlc
+              - obsidian
+              - gimp
+              - insomnia
+              - meld
+              - db-browser-for-sqlite
+              - wezterm
+              - ghostty
+              # Hangul fallback font for the terminals (JetBrainsMono has no Korean glyphs)
+              - font-d2coding
+            state: present
+          when: dotfiles_profile != "server"
+      rescue: *record_failure
 
-    - name: Check if Jetbrains Mono exists (Linux)
-      ansible.builtin.shell: "ls ~{{ remote_regular_user }}/.fonts/JetBrainsMonoNerd*FontMono*"
-      register: jetbrains_mono_exists
-      ignore_errors: true
+    - name: Install Rosetta 2 on Apple Silicon (macOS)
+      ansible.builtin.command: softwareupdate --install-rosetta --agree-to-license
+      become: true
       changed_when: false
-      when: ansible_facts["system"] != "Darwin"
+      failed_when: false # Ignore if already installed or not Apple Silicon
+      when:
+        - ansible_facts["system"] == "Darwin"
+        - ansible_facts["architecture"] == 'arm64'
+        - lookup('env', 'GITHUB_ACTIONS') != 'true'
 
-    - name: Check if Jetbrains Mono exists (macOS)
-      ansible.builtin.shell: "ls ~{{ remote_regular_user }}/Library/Fonts/JetBrainsMonoNerd*FontMono*"
-      register: jetbrains_mono_exists_mac
-      ignore_errors: true
-      changed_when: false
-      when: ansible_facts["system"] == "Darwin"
+    - name: Docker Desktop (macOS)
+      when:
+        - ansible_facts["system"] == "Darwin"
+        - lookup('env', 'GITHUB_ACTIONS') != 'true'
+        - dotfiles_profile != "server"
+      become: false
+      block:
+        - name: Check if Docker Desktop is installed (macOS)
+          ansible.builtin.stat:
+            path: /Applications/Docker.app
+          register: docker_desktop_app
 
-    - name: Download Jetbrains mono (Linux)
-      when: ansible_facts["system"] != "Darwin" and (jetbrains_mono_exists is not defined or jetbrains_mono_exists.rc != 0)
-      ansible.builtin.unarchive:
-        src: https://github.com/ryanoasis/nerd-fonts/releases/download/v3.1.1/JetBrainsMono.zip
-        dest: "~{{ remote_regular_user }}/.fonts/"
-        remote_src: true
-        mode: "0755"
-        owner: "{{ remote_regular_user }}"
+        # Only a missing Docker Desktop is installed. Without this check every run of
+        # the playbook downloaded the DMG and ran the installer again.
+        - name: Install Docker Desktop from the DMG (macOS)
+          when: not docker_desktop_app.stat.exists
+          block:
+            # Docker Desktop Installation for macOS (following official guidelines)
+            - name: Set architecture-specific Docker Desktop URL (macOS)
+              ansible.builtin.set_fact:
+                docker_desktop_url: >-
+                  {{ 'https://desktop.docker.com/mac/main/arm64/Docker.dmg'
+                     if ansible_facts["architecture"] == 'arm64'
+                     else 'https://desktop.docker.com/mac/main/amd64/Docker.dmg' }}
 
-    - name: Download Jetbrains mono (macOS)
-      when: ansible_facts["system"] == "Darwin" and (jetbrains_mono_exists_mac is not defined or jetbrains_mono_exists_mac.rc != 0)
-      ansible.builtin.unarchive:
-        src: https://github.com/ryanoasis/nerd-fonts/releases/download/v3.1.1/JetBrainsMono.zip
-        dest: "~{{ remote_regular_user }}/Library/Fonts/"
-        remote_src: true
-        mode: "0755"
-        owner: "{{ remote_regular_user }}"
+            - name: Create temporary directory for Docker Desktop download (macOS)
+              ansible.builtin.file:
+                path: /tmp/docker_install
+                state: directory
+                mode: "0755"
 
-    # Hangul fallback font for the terminals (JetBrainsMono has no Korean glyphs).
-    # macOS gets it from the font-d2coding cask instead.
-    - name: Check if D2Coding exists (Linux)
-      ansible.builtin.shell: "ls ~{{ remote_regular_user }}/.fonts/D2Coding/D2Coding*.ttf"
-      register: d2coding_exists
-      ignore_errors: true
-      changed_when: false
-      when: ansible_facts["system"] != "Darwin"
+            - name: Download Docker Desktop DMG (macOS)
+              ansible.builtin.get_url:
+                url: "{{ docker_desktop_url }}"
+                dest: "/tmp/docker_install/Docker.dmg"
+                mode: "0644"
 
-    - name: Download D2Coding (Linux)
-      when: ansible_facts["system"] != "Darwin" and (d2coding_exists is not defined or d2coding_exists.rc != 0)
-      ansible.builtin.unarchive:
-        src: https://github.com/naver/d2codingfont/releases/download/VER1.3.2/D2Coding-Ver1.3.2-20180524.zip
-        dest: "~{{ remote_regular_user }}/.fonts/"
-        remote_src: true
-        mode: "0755"
-        owner: "{{ remote_regular_user }}"
+            - name: Mount Docker Desktop DMG (macOS)
+              ansible.builtin.command: hdiutil attach "/tmp/docker_install/Docker.dmg"
+              register: docker_dmg_mount
+              changed_when: false
 
-    - name: Install Tailscale (Linux)
-      ansible.builtin.shell: curl -fsSL https://tailscale.com/install.sh | sh
-      args:
-        creates: /usr/bin/tailscale
-      when: ansible_facts["system"] == "Linux"
+            - name: Install Docker Desktop (macOS)
+              ansible.builtin.command: /Volumes/Docker/Docker.app/Contents/MacOS/install --accept-license
+              become: true
+              async: 7200 # Docker Desktop installation can take over an hour
+              poll: 30
+
+          # Runs whether or not the installation succeeded, so that a failed run does
+          # not leave the DMG mounted and the download behind.
+          always:
+            - name: Unmount Docker Desktop DMG (macOS)
+              ansible.builtin.command: hdiutil detach /Volumes/Docker
+              changed_when: false
+              failed_when: false
+
+            - name: Cleanup temporary Docker Desktop download directory (macOS)
+              ansible.builtin.file:
+                path: /tmp/docker_install
+                state: absent
+
+        - name: Check if Docker CLI is available (macOS)
+          ansible.builtin.command: docker --version
+          register: docker_version_check
+          changed_when: false
+          failed_when: false # CLI symlinks are created when Docker Desktop is launched for the first time
+
+        - name: Display Docker Desktop installation message (macOS)
+          ansible.builtin.debug:
+            msg:
+              - "Docker Desktop installed. CLI available: {{ docker_version_check.stdout | default('Not yet - launch Docker Desktop first') }}"
+              - "Please launch Docker Desktop app to create CLI symlinks and start the Docker daemon."
+      rescue: *record_failure
+
+    - name: Brave Browser
+      block:
+        - name: Add Brave Browser Repo (Fedora)
+          ansible.builtin.yum_repository:
+            name: brave-browser
+            description: Brave Browser
+            baseurl: https://brave-browser-rpm-release.s3.brave.com/x86_64/
+            gpgkey: https://brave-browser-rpm-release.s3.brave.com/brave-core.asc
+            gpgcheck: true
+            enabled: true
+          when:
+            - ansible_facts["os_family"] == "RedHat"
+            - ansible_facts["architecture"] == "x86_64"
+            - dotfiles_profile != "server"
+
+        - name: Import Brave Browser GPG Key (Fedora)
+          ansible.builtin.rpm_key:
+            key: https://brave-browser-rpm-release.s3.brave.com/brave-core.asc
+            state: present
+          when:
+            - ansible_facts["os_family"] == "RedHat"
+            - ansible_facts["architecture"] == "x86_64"
+            - dotfiles_profile != "server"
+
+        - name: Install Brave Browser (Fedora)
+          ansible.builtin.dnf:
+            name: brave-browser
+            state: present
+          when:
+            - ansible_facts["os_family"] == "RedHat"
+            - ansible_facts["architecture"] == "x86_64"
+            - dotfiles_profile != "server"
+
+        - name: Import Brave Browser GPG Key (Debian/Ubuntu)
+          ansible.builtin.get_url:
+            url: https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+            dest: /usr/share/keyrings/brave-browser-archive-keyring.gpg
+            mode: "0644"
+          when:
+            - ansible_facts["os_family"] == "Debian"
+            - dotfiles_profile != "server"
+
+        - name: Add Brave Browser Repo (Debian/Ubuntu)
+          ansible.builtin.apt_repository:
+            repo: "deb [signed-by=/usr/share/keyrings/brave-browser-archive-keyring.gpg arch={{ debian_arch }}] https://brave-browser-apt-release.s3.brave.com/ stable main"
+            state: present
+            update_cache: yes
+          when:
+            - ansible_facts["os_family"] == "Debian"
+            - dotfiles_profile != "server"
+
+        - name: Install Brave Browser (Debian/Ubuntu)
+          ansible.builtin.apt:
+            name: brave-browser
+            state: present
+            update_cache: yes
+          when:
+            - ansible_facts["os_family"] == "Debian"
+            - dotfiles_profile != "server"
+      rescue: *record_failure
+
+    - name: VSCodium
+      block:
+        - name: Add VSCodium Repo (Fedora)
+          ansible.builtin.yum_repository:
+            name: vscodium
+            description: VSCodium Repo
+            baseurl: https://paulcarroty.gitlab.io/vscodium-deb-rpm-repo/rpms/
+            gpgkey: https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg
+            gpgcheck: true
+            repo_gpgcheck: true
+            enabled: true
+            metadata_expire: 3600
+          when:
+            - ansible_facts["os_family"] == "RedHat"
+            - dotfiles_profile != "server"
+
+        - name: Install VSCodium (Fedora)
+          ansible.builtin.dnf:
+            name: codium
+            state: present
+          when:
+            - ansible_facts["os_family"] == "RedHat"
+            - dotfiles_profile != "server"
+
+        - name: Add VSCodium GPG key (Debian/Ubuntu)
+          ansible.builtin.shell: "{{ fetch_apt_key }}"
+          args:
+            executable: /bin/bash
+            creates: "{{ key_dest }}"
+          vars:
+            key_url: https://gitlab.com/paulcarroty/vscodium-deb-rpm-repo/raw/master/pub.gpg
+            key_dest: /usr/share/keyrings/vscodium-archive-keyring.gpg
+          when:
+            - ansible_facts["os_family"] == "Debian"
+            - dotfiles_profile != "server"
+
+        - name: Add VSCodium Repo (Debian/Ubuntu)
+          ansible.builtin.apt_repository:
+            repo: "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/vscodium-archive-keyring.gpg] https://download.vscodium.com/debs vscodium main"
+            state: present
+            filename: vscodium
+            update_cache: yes
+          when:
+            - ansible_facts["os_family"] == "Debian"
+            - dotfiles_profile != "server"
+
+        - name: Install VSCodium (Debian/Ubuntu)
+          ansible.builtin.apt:
+            name: codium
+            state: present
+            update_cache: yes
+          when:
+            - ansible_facts["os_family"] == "Debian"
+            - dotfiles_profile != "server"
+      rescue: *record_failure
+
+    - name: Docker Engine (Linux)
+      block:
+        - name: Add Docker repo (Fedora)
+          ansible.builtin.yum_repository:
+            name: docker
+            description: Docker repo
+            baseurl: "https://download.docker.com/linux/fedora/{{ ansible_facts['distribution_major_version'] }}/{{ ansible_facts['architecture'] }}/stable"
+            gpgkey: "https://download.docker.com/linux/fedora/gpg"
+            gpgcheck: true
+            enabled: true
+          when: ansible_facts["os_family"] == "RedHat"
+
+        - name: Install Docker (Fedora)
+          ansible.builtin.dnf:
+            name:
+              - docker-ce
+              - docker-ce-cli
+              - containerd.io
+              - docker-buildx-plugin
+              - docker-compose-plugin
+            state: present
+          when: ansible_facts["os_family"] == "RedHat"
+
+        - name: Install prerequisites for Docker (Debian/Ubuntu)
+          ansible.builtin.apt:
+            name:
+              - ca-certificates
+              - curl
+              - gnupg
+            state: present
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Add Docker GPG key (Debian/Ubuntu)
+          ansible.builtin.shell: "{{ fetch_apt_key }}"
+          args:
+            executable: /bin/bash
+            creates: "{{ key_dest }}"
+          vars:
+            key_url: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}/gpg"
+            key_dest: /usr/share/keyrings/docker-archive-keyring.gpg
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Add Docker repo (Debian/Ubuntu)
+          ansible.builtin.apt_repository:
+            repo: "deb [signed-by=/usr/share/keyrings/docker-archive-keyring.gpg arch={{ debian_arch }}] https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }} {{ ansible_facts['distribution_release'] }} stable"
+            state: present
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Install Docker (Debian/Ubuntu)
+          ansible.builtin.apt:
+            name:
+              - docker-ce
+              - docker-ce-cli
+              - containerd.io
+              - docker-buildx-plugin
+              - docker-compose-plugin
+            state: present
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Add Docker group (Linux)
+          ansible.builtin.group:
+            name: docker
+            state: present
+          when: ansible_facts["system"] != "Darwin"
+
+        - name: Add user to docker group (Linux)
+          ansible.builtin.user:
+            name: "{{ remote_regular_user }}"
+            groups: docker
+            append: true
+          when: ansible_facts["system"] != "Darwin"
+      rescue: *record_failure
+
+    - name: kubectl (Linux)
+      block:
+        - name: Add kubectl repo (Fedora)
+          ansible.builtin.yum_repository:
+            name: Kubernetes
+            description: Kubernetes repo
+            baseurl: "https://pkgs.k8s.io/core:/stable:/{{ kubectl_minor_version }}/rpm/"
+            gpgkey: "https://pkgs.k8s.io/core:/stable:/{{ kubectl_minor_version }}/rpm/repodata/repomd.xml.key"
+            gpgcheck: true
+            enabled: true
+          when: ansible_facts["os_family"] == "RedHat"
+
+        - name: Install kubectl (Fedora)
+          ansible.builtin.dnf:
+            name: kubectl
+            state: present
+          when: ansible_facts["os_family"] == "RedHat"
+
+        - name: Find legacy kubectl apt sources (Debian/Ubuntu)
+          ansible.builtin.find:
+            paths: /etc/apt/sources.list.d
+            patterns:
+              - "*kubernetes*"
+              - "*pkgs_k8s*"
+          register: legacy_kubectl_apt_sources
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Remove legacy kubectl apt sources (Debian/Ubuntu)
+          ansible.builtin.file:
+            path: "{{ item.path }}"
+            state: absent
+          loop: "{{ legacy_kubectl_apt_sources.files }}"
+          when:
+            - ansible_facts["os_family"] == "Debian"
+            - legacy_kubectl_apt_sources.matched | default(0) > 0
+
+        - name: Add kubectl GPG key (Debian/Ubuntu)
+          ansible.builtin.shell: "{{ fetch_apt_key }}"
+          args:
+            executable: /bin/bash
+            creates: "{{ key_dest }}"
+          vars:
+            key_url: "https://pkgs.k8s.io/core:/stable:/{{ kubectl_minor_version }}/deb/Release.key"
+            key_dest: /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Add kubectl repo (Debian/Ubuntu)
+          ansible.builtin.apt_repository:
+            repo: "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/{{ kubectl_minor_version }}/deb/ /"
+            state: present
+            filename: kubernetes
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Install kubectl (Debian/Ubuntu)
+          ansible.builtin.apt:
+            name: kubectl
+            state: present
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
+      rescue: *record_failure
+
+    - name: Helm (Debian/Ubuntu)
+      block:
+        - name: Add Helm GPG key (Debian/Ubuntu)
+          ansible.builtin.shell: "{{ fetch_apt_key }}"
+          args:
+            executable: /bin/bash
+            creates: "{{ key_dest }}"
+          vars:
+            key_url: https://packages.buildkite.com/helm-linux/helm-debian/gpgkey
+            key_dest: /usr/share/keyrings/helm.gpg
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Add Helm repo (Debian/Ubuntu)
+          ansible.builtin.apt_repository:
+            repo: "deb [signed-by=/usr/share/keyrings/helm.gpg] https://packages.buildkite.com/helm-linux/helm-debian/any/ any main"
+            state: present
+            filename: helm-stable-debian
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Install Helm (Debian/Ubuntu)
+          ansible.builtin.apt:
+            name: helm
+            state: present
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
+      rescue: *record_failure
+
+    - name: Terraform
+      block:
+        - name: Add Hashicorp Repo (Fedora)
+          ansible.builtin.yum_repository:
+            name: hashicorp
+            description: Hashicorp repo
+            baseurl: https://rpm.releases.hashicorp.com/fedora/$releasever/$basearch/stable
+            gpgkey: https://rpm.releases.hashicorp.com/gpg
+            gpgcheck: true
+            enabled: true
+          when: ansible_facts["os_family"] == "RedHat"
+
+        - name: Install Terraform (Fedora)
+          ansible.builtin.dnf:
+            name: terraform
+            state: present
+          when: ansible_facts["os_family"] == "RedHat"
+
+        - name: Add Hashicorp GPG key (Debian/Ubuntu)
+          ansible.builtin.shell: "{{ fetch_apt_key }}"
+          args:
+            executable: /bin/bash
+            creates: "{{ key_dest }}"
+          vars:
+            key_url: https://apt.releases.hashicorp.com/gpg
+            key_dest: /usr/share/keyrings/hashicorp-archive-keyring.gpg
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Add Hashicorp Repo (Debian/Ubuntu)
+          ansible.builtin.apt_repository:
+            repo: "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com {{ ansible_facts['distribution_release'] }} main"
+            state: present
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Install Terraform (Debian/Ubuntu)
+          ansible.builtin.apt:
+            name: terraform
+            state: present
+            update_cache: yes
+          when: ansible_facts["os_family"] == "Debian"
+
+        - name: Terraform from the HashiCorp tap (macOS)
+          when: ansible_facts["system"] == "Darwin"
+          become: false
+          block:
+            - name: Tap official HashiCorp formulae (macOS)
+              community.general.homebrew_tap:
+                name: hashicorp/tap
+                state: present
+
+            - name: Install Terraform from official HashiCorp tap (macOS)
+              community.general.homebrew:
+                name: hashicorp/tap/terraform
+                state: present
+      rescue: *record_failure
+
+    - name: Flatpak applications (Linux)
+      block:
+        - name: Add Flathub repository (Linux)
+          community.general.flatpak_remote:
+            name: flathub
+            flatpakrepo_url: https://dl.flathub.org/repo/flathub.flatpakrepo
+            state: present
+          when:
+            - ansible_facts["system"] != "Darwin"
+            - dotfiles_profile != "server"
+
+        - name: Install Flatpak packages (Linux)
+          community.general.flatpak:
+            name:
+              - com.obsproject.Studio
+              - org.videolan.VLC
+              - org.tenacityaudio.Tenacity
+              - md.obsidian.Obsidian
+              - org.gimp.GIMP
+              - rest.insomnia.Insomnia
+              - com.github.johnfactotum.Foliate
+              - org.gnome.meld
+              - org.sqlitebrowser.sqlitebrowser
+            state: present
+          when:
+            - ansible_facts["system"] != "Darwin"
+            - dotfiles_profile != "server"
+      rescue: *record_failure
+
+    - name: Fonts
+      block:
+        - name: Ensure fonts directory (Linux)
+          ansible.builtin.file:
+            path: "~{{ remote_regular_user }}/.fonts"
+            state: directory
+            mode: "0755"
+            owner: "{{ remote_regular_user }}"
+          when: ansible_facts["system"] != "Darwin"
+
+        - name: Ensure fonts directory (macOS)
+          ansible.builtin.file:
+            path: "~{{ remote_regular_user }}/Library/Fonts"
+            state: directory
+            mode: "0755"
+            owner: "{{ remote_regular_user }}"
+          when: ansible_facts["system"] == "Darwin"
+
+        - name: Check if Jetbrains Mono exists (Linux)
+          ansible.builtin.shell: "ls ~{{ remote_regular_user }}/.fonts/JetBrainsMonoNerd*FontMono*"
+          register: jetbrains_mono_exists
+          ignore_errors: true
+          changed_when: false
+          when: ansible_facts["system"] != "Darwin"
+
+        - name: Check if Jetbrains Mono exists (macOS)
+          ansible.builtin.shell: "ls ~{{ remote_regular_user }}/Library/Fonts/JetBrainsMonoNerd*FontMono*"
+          register: jetbrains_mono_exists_mac
+          ignore_errors: true
+          changed_when: false
+          when: ansible_facts["system"] == "Darwin"
+
+        - name: Download Jetbrains mono (Linux)
+          when: ansible_facts["system"] != "Darwin" and (jetbrains_mono_exists is not defined or jetbrains_mono_exists.rc != 0)
+          ansible.builtin.unarchive:
+            src: https://github.com/ryanoasis/nerd-fonts/releases/download/v3.1.1/JetBrainsMono.zip
+            dest: "~{{ remote_regular_user }}/.fonts/"
+            remote_src: true
+            mode: "0755"
+            owner: "{{ remote_regular_user }}"
+
+        - name: Download Jetbrains mono (macOS)
+          when: ansible_facts["system"] == "Darwin" and (jetbrains_mono_exists_mac is not defined or jetbrains_mono_exists_mac.rc != 0)
+          ansible.builtin.unarchive:
+            src: https://github.com/ryanoasis/nerd-fonts/releases/download/v3.1.1/JetBrainsMono.zip
+            dest: "~{{ remote_regular_user }}/Library/Fonts/"
+            remote_src: true
+            mode: "0755"
+            owner: "{{ remote_regular_user }}"
+
+        # Hangul fallback font for the terminals (JetBrainsMono has no Korean glyphs).
+        # macOS gets it from the font-d2coding cask instead.
+        - name: Check if D2Coding exists (Linux)
+          ansible.builtin.shell: "ls ~{{ remote_regular_user }}/.fonts/D2Coding/D2Coding*.ttf"
+          register: d2coding_exists
+          ignore_errors: true
+          changed_when: false
+          when: ansible_facts["system"] != "Darwin"
+
+        - name: Download D2Coding (Linux)
+          when: ansible_facts["system"] != "Darwin" and (d2coding_exists is not defined or d2coding_exists.rc != 0)
+          ansible.builtin.unarchive:
+            src: https://github.com/naver/d2codingfont/releases/download/VER1.3.2/D2Coding-Ver1.3.2-20180524.zip
+            dest: "~{{ remote_regular_user }}/.fonts/"
+            remote_src: true
+            mode: "0755"
+            owner: "{{ remote_regular_user }}"
+      rescue: *record_failure
+
+    - name: Tailscale (Linux)
+      block:
+        - name: Install Tailscale (Linux)
+          ansible.builtin.shell: |
+            set -euo pipefail
+            curl -fsSL https://tailscale.com/install.sh | sh
+          args:
+            executable: /bin/bash
+            creates: /usr/bin/tailscale
+          when: ansible_facts["system"] == "Linux"
+      rescue: *record_failure
 
     - name: Display final instructions
       ansible.builtin.debug:
@@ -1067,3 +1153,37 @@
           - "  mise doctor   # Check mise installation"
           - "  mise install  # Install all language runtimes and global packages"
           - "=================================================================="
+
+    # run_onchange_bootstrap.sh reads this file: when its content changes, the next
+    # `chezmoi apply` runs the playbook again.
+    - name: Ensure the dotfiles state directory exists
+      ansible.builtin.file:
+        path: "~{{ remote_regular_user }}/.local/state/dotfiles"
+        state: directory
+        mode: "0755"
+      become: false
+
+    - name: Record the optional steps that failed
+      ansible.builtin.copy:
+        dest: "~{{ remote_regular_user }}/.local/state/dotfiles/bootstrap-failed"
+        content: "{{ bootstrap_failures | sort | join('\n') }}\n"
+        mode: "0644"
+      become: false
+      when: bootstrap_failures | length > 0
+
+    - name: Forget earlier failures once every step succeeds
+      ansible.builtin.file:
+        path: "~{{ remote_regular_user }}/.local/state/dotfiles/bootstrap-failed"
+        state: absent
+      become: false
+      when: bootstrap_failures | length == 0
+
+    - name: Report the optional steps that failed
+      ansible.builtin.debug:
+        msg:
+          - "=================================================================="
+          - "WARNING: these optional steps failed and were skipped:"
+          - "{{ bootstrap_failures | sort }}"
+          - "Everything else was installed. Run 'chezmoi apply' again to retry them."
+          - "=================================================================="
+      when: bootstrap_failures | length > 0
