@@ -1,0 +1,5 @@
+# Targets that an earlier version of this repo created and that must not stay.
+
+# The WezTerm config moved from ~/.wezterm.lua to ~/.config/wezterm. WezTerm
+# reads ~/.wezterm.lua first, so a leftover copy would shadow the current one.
+.wezterm.lua
