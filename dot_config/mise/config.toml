@@ -20,8 +20,9 @@ go = "latest"
 # gopls - installed as its own tool so it survives Go upgrades
 "go:golang.org/x/tools/gopls" = "latest"
 
-# Rust - Latest stable version
-rust = "latest"
+# Rust - Latest stable version. rust-analyzer is a rustup component; Neovim's
+# Rust support expects it on PATH.
+rust = { version = "latest", components = ["rust-analyzer"] }
 
 # Starship - one prompt for zsh and PowerShell (see ~/.config/starship.toml)
 starship = "latest"
