@@ -1,0 +1,15 @@
+# Ghostty: https://ghostty.org/docs/config
+
+# Palette shared with Neovim, WezTerm, Alacritty and tmux (themes/kanagawa-wave)
+theme = kanagawa-wave
+background-opacity = 0.8
+
+# JetBrainsMono has no Hangul glyphs; D2Coding fills them in.
+font-family = JetBrainsMono Nerd Font
+font-family = D2Coding
+font-size = 18
+
+# Needs Ghostty 1.2 or newer.
+# Keep TERM=xterm-ghostty locally. For SSH, install the terminfo entry on the
+# remote host, or fall back to xterm-256color where that is not possible.
+shell-integration-features = ssh-env,ssh-terminfo

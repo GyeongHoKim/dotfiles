@@ -332,6 +332,7 @@
               - meld
               - db-browser-for-sqlite
               - wezterm
+              - ghostty
             state: present
           when: dotfiles_profile != "server"
 
