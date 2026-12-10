@@ -249,6 +249,8 @@
               - mole
               - zoxide
               - gnupg
+              # ~/.gnupg/gpg-agent.conf points gpg-agent at it
+              - pinentry-mac
             state: present
 
     - name: Change shell to zsh (Linux)

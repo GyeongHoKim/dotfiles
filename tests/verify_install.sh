@@ -309,6 +309,7 @@ if [[ "$OS" == "Linux" ]]; then
 elif [[ "$OS" == "Darwin" ]]; then
     check_command "fswatch" "fswatch"
     check_command "mo" "Mole"
+    check_command "pinentry-mac" "pinentry-mac"
 
     if [[ "$DOTFILES_PROFILE" != "server" ]]; then
         echo ""

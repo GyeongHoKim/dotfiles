@@ -1,2 +1,2 @@
 {{- /* Gpg4win reads %APPDATA%\gnupg, not ~/.gnupg; reuse the shared config. */ -}}
-{{ include "private_dot_gnupg/private_gpg-agent.conf" }}
+{{ template "gpg-agent.conf" . -}}

@@ -1,6 +1,6 @@
 {{- if eq .chezmoi.os "windows" }}
 # When gpg-agent.conf changes, restart gpg-agent so new settings take effect.
-# Hash: {{ include "private_dot_gnupg/private_gpg-agent.conf" | sha256sum }}
+# Hash: {{ includeTemplate "gpg-agent.conf" . | sha256sum }}
 if (Get-Command gpgconf -ErrorAction SilentlyContinue) {
     & gpgconf --kill gpg-agent 2>$null
 }
