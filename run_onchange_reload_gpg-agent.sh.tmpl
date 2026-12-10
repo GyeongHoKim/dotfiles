@@ -3,7 +3,7 @@
 # When gpg-agent.conf changes, restart gpg-agent so new settings take effect.
 # chezmoi already writes the file with mode 0600 (private_ prefix). Changing the
 # mode here instead would make chezmoi see a modified file on the next apply.
-# Hash: {{ include "private_dot_gnupg/private_gpg-agent.conf" | sha256sum }}
+# Hash: {{ includeTemplate "gpg-agent.conf" . | sha256sum }}
 if command -v gpgconf &>/dev/null; then
   gpgconf --kill gpg-agent 2>/dev/null || true
 fi
