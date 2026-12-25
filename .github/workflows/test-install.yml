@@ -39,14 +39,25 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Compare managed targets with the base branch
-        env:
-          BASE_REF: origin/${{ github.base_ref }}
+      - name: Install chezmoi
+        if: runner.os != 'Windows'
         run: |
           mkdir -p "$HOME/.local/bin"
           sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$HOME/.local/bin"
-          export PATH="$HOME/.local/bin:$PATH"
-          tests/check_orphans.sh "$BASE_REF"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # The shell installer needs unzip, which Git Bash on the runner lacks
+      - name: Install chezmoi (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:USERPROFILE "bin"
+          New-Item -ItemType Directory -Path $dest -Force | Out-Null
+          & ([scriptblock]::Create((irm 'https://get.chezmoi.io/ps1'))) -b $dest
+          $dest | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Compare managed targets with the base branch
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: tests/check_orphans.sh "$BASE_REF"
 
   test-fedora:
     name: Fedora (server profile)
@@ -147,6 +158,9 @@ jobs:
           $config = Join-Path $env:USERPROFILE ".config\chezmoi\chezmoi.toml"
           Add-Content -Path $config -Value "`n[interpreters.ps1]`n    command = `"powershell`"`n    args = [`"-NoLogo`", `"-File`"]"
           Get-Content $config
+          # This step runs in pwsh, and Windows PowerShell would inherit its module
+          # path and load modules that only work in PowerShell 7
+          $env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
           chezmoi apply --source $env:GITHUB_WORKSPACE --override-data '{"dotfiles_profile":"server"}'
       - name: Run verification
         env:
