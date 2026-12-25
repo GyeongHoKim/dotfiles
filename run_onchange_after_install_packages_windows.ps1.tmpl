@@ -224,11 +224,13 @@ if (Get-Command mo -ErrorAction SilentlyContinue) {
             Write-Host "  [OK] Mole installed successfully" -ForegroundColor Green
         } else {
             Write-Host "  [FAIL] Mole installer exited with code $LASTEXITCODE" -ForegroundColor Red
+            $failedPackages += "Mole"
         }
     }
     catch {
         Write-Host "  [FAIL] Failed to install Mole" -ForegroundColor Red
         Write-Host "    Error: $_" -ForegroundColor Red
+        $failedPackages += "Mole"
     }
     finally {
         Remove-Item $moleInstaller -ErrorAction SilentlyContinue
