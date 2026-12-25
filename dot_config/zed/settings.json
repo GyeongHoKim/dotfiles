@@ -35,9 +35,6 @@
   "buffer_font_family": ".ZedMono",
   "ui_font_family": ".ZedMono",
   "vim_mode": false,
-  "session": {
-    "trust_all_worktrees": true
-  },
   "agent": {
     "dock": "right",
     "default_model": {
