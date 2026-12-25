@@ -673,6 +673,8 @@
           always:
             - name: Unmount Docker Desktop DMG (macOS)
               ansible.builtin.command: hdiutil detach /Volumes/Docker
+              # Leave a volume alone that this run did not mount
+              when: docker_dmg_mount.rc | default(1) == 0
               changed_when: false
               failed_when: false
 
